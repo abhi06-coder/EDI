@@ -1,0 +1,221 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  VERIFICATION_OFFICER
+  ADMIN
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  ADDITIONAL_INFO_REQUIRED
+  RESUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum DocumentType {
+  PROPERTY_RECORD
+  OWNERSHIP_DOCUMENT
+  TAX_RECEIPT
+  SURVEY_MAP
+  OTHER
+}
+
+enum DocumentReviewStatus {
+  PENDING
+  UNDER_REVIEW
+  ACCEPTED
+  REJECTED
+}
+
+enum VerificationDecision {
+  IN_PROGRESS
+  REQUEST_INFORMATION
+  RECOMMEND_APPROVAL
+  RECOMMEND_REJECTION
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  fullName     String   @db.VarChar(100)
+  email        String   @unique @db.VarChar(150)
+  phone        String?  @db.VarChar(15)
+  passwordHash String   @db.VarChar(255)
+  role         Role     @default(USER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.Timestamptz
+  updatedAt    DateTime @updatedAt @db.Timestamptz
+
+  ownedProperties      Property[]                 @relation("PropertyOwner")
+  createdProperties    Property[]                 @relation("PropertyCreator")
+  applications         Application[]              @relation("Applicant")
+  assignedApplications Application[]              @relation("AssignedOfficer")
+  uploadedDocuments    Document[]
+  verificationRecords  VerificationRecord[]
+  notifications        Notification[]
+  auditLogs            AuditLog[]
+  statusChanges        ApplicationStatusHistory[]
+
+  @@index([email])
+  @@map("users")
+}
+
+model Property {
+  id           String   @id @default(uuid())
+  ownerId      String?
+  createdById  String
+  surveyNumber String   @db.VarChar(50)
+  propertyType String   @db.VarChar(50)
+  area         Decimal  @db.Decimal(12, 2)
+  areaUnit     String   @db.VarChar(20)
+  address      String
+  village      String?  @db.VarChar(100)
+  taluka       String?  @db.VarChar(100)
+  district     String   @db.VarChar(100)
+  state        String   @db.VarChar(100)
+  pincode      String?  @db.VarChar(10)
+  latitude     Decimal? @db.Decimal(10, 7)
+  longitude    Decimal? @db.Decimal(10, 7)
+  createdAt    DateTime @default(now()) @db.Timestamptz
+  updatedAt    DateTime @updatedAt @db.Timestamptz
+
+  owner        User?         @relation("PropertyOwner", fields: [ownerId], references: [id])
+  createdBy    User          @relation("PropertyCreator", fields: [createdById], references: [id])
+  applications Application[]
+  documents    Document[]
+
+  @@index([surveyNumber])
+  @@index([district])
+  @@map("properties")
+}
+
+model Application {
+  id                String            @id @default(uuid())
+  applicationNumber String            @unique @db.VarChar(30)
+  propertyId        String
+  applicantId       String
+  assignedOfficerId String?
+  status            ApplicationStatus @default(SUBMITTED)
+  applicationType   String            @db.VarChar(50)
+  applicantRemarks  String?
+  submittedAt       DateTime          @default(now()) @db.Timestamptz
+  updatedAt         DateTime          @updatedAt @db.Timestamptz
+
+  property             Property                   @relation(fields: [propertyId], references: [id])
+  applicant            User                       @relation("Applicant", fields: [applicantId], references: [id])
+  assignedOfficer      User?                      @relation("AssignedOfficer", fields: [assignedOfficerId], references: [id])
+  verificationRecords  VerificationRecord[]
+  statusHistory        ApplicationStatusHistory[]
+  applicationDocuments ApplicationDocument[]
+
+  @@index([applicantId])
+  @@index([assignedOfficerId])
+  @@index([status])
+  @@index([applicationNumber])
+  @@map("applications")
+}
+
+model Document {
+  id           String               @id @default(uuid())
+  propertyId   String?
+  uploadedById String
+  documentType DocumentType
+  fileName     String               @db.VarChar(255)
+  storagePath  String
+  mimeType     String               @db.VarChar(100)
+  fileSize     BigInt
+  uploadedAt   DateTime             @default(now()) @db.Timestamptz
+  reviewStatus DocumentReviewStatus @default(PENDING)
+
+  property             Property?             @relation(fields: [propertyId], references: [id])
+  uploadedBy           User                  @relation(fields: [uploadedById], references: [id])
+  applicationDocuments ApplicationDocument[]
+
+  @@index([uploadedById])
+  @@map("documents")
+}
+
+model ApplicationDocument {
+  id            String   @id @default(uuid())
+  applicationId String
+  documentId    String
+  attachedAt    DateTime @default(now()) @db.Timestamptz
+
+  application Application @relation(fields: [applicationId], references: [id])
+  document    Document    @relation(fields: [documentId], references: [id])
+
+  @@unique([applicationId, documentId])
+  @@map("application_documents")
+}
+
+model VerificationRecord {
+  id            String               @id @default(uuid())
+  applicationId String
+  officerId     String
+  remarks       String
+  decision      VerificationDecision
+  reviewedAt    DateTime             @default(now()) @db.Timestamptz
+
+  application Application @relation(fields: [applicationId], references: [id])
+  officer     User        @relation(fields: [officerId], references: [id])
+
+  @@index([applicationId])
+  @@map("verification_records")
+}
+
+model ApplicationStatusHistory {
+  id             String   @id @default(uuid())
+  applicationId  String
+  changedById    String
+  previousStatus String?  @db.VarChar(40)
+  newStatus      String   @db.VarChar(40)
+  remarks        String?
+  changedAt      DateTime @default(now()) @db.Timestamptz
+
+  application Application @relation(fields: [applicationId], references: [id])
+  changedBy   User        @relation(fields: [changedById], references: [id])
+
+  @@index([applicationId])
+  @@map("application_status_history")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String   @db.VarChar(150)
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  action     String   @db.VarChar(100)
+  entityType String   @db.VarChar(50)
+  entityId   String?
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now()) @db.Timestamptz
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([createdAt])
+  @@map("audit_logs")
+}

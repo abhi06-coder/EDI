@@ -1,0 +1,30 @@
+import api from './api';
+import { ApiResponse, DocumentItem, DocumentType } from '../types';
+
+export const documentService = {
+  async uploadDocument(file: File, documentType: DocumentType, propertyId?: string) {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('documentType', documentType);
+    if (propertyId) {
+      formData.append('propertyId', propertyId);
+    }
+
+    const res = await api.post<ApiResponse<DocumentItem>>('/documents', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    return res.data;
+  },
+
+  async getDocument(id: string) {
+    const res = await api.get<ApiResponse<DocumentItem>>(`/documents/${id}`);
+    return res.data;
+  },
+
+  async deleteDocument(id: string) {
+    const res = await api.delete<ApiResponse<null>>(`/documents/${id}`);
+    return res.data;
+  },
+};

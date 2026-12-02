@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+uploads/*
+!uploads/.gitkeep
+*.log
+.DS_Store
+Thumbs.db
+.vite/
+server/dist/
