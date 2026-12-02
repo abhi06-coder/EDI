@@ -17,7 +17,7 @@
 | **Phase 5: Frontend App (`src/`)** | ✅ Complete | React 18 + TypeScript + Tailwind + Leaflet GIS map, AuthContext, 5 API services, 12 pages |
 | **Phase 6: Documentation** | ✅ Complete | `README.md`, `CODE_EXPLANATION.md`, `PROGRESS_LOG.md` |
 | **Phase 7: Dependency Installation** | ✅ Complete | `node_modules/` and `package-lock.json` present in both `GeoTrust/` and `GeoTrust/server/` |
-| **Phase 8: Database & Env Setup** | ✅ Complete | `server\.env` configured, PostgreSQL 19 `geotrust` database synced, `prisma\migrations\` generated |
+| **Phase 8: Database & Env Setup** | ✅ Complete | `server\.env` configured, online Prisma Postgres database migrated (`prisma migrate deploy` succeeded) |
 | **Phase 9: Build & Verification** | 🔄 In Progress | Backend (`server\dist\`) & Frontend (`dist\`) TypeScript/Vite builds passed; UAT & account seeding remaining |
 
 ---
