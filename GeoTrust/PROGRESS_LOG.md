@@ -130,6 +130,9 @@
   - Added `POST /api/applications/:id/resubmit` (`resubmitApplication`) and UI form on `TrackApplicationPage.tsx` + `Submit Info →` action on `ApplicationsPage.tsx` for `ADDITIONAL_INFO_REQUIRED` → `RESUBMITTED`.
 - **Officer Document Viewing (`server\src\controllers\documentController.ts`, `server\src\routes\documentRoutes.ts`, `src\services\documentService.ts`, `src\pages\ReviewApplicationPage.tsx`):**
   - Added `GET /api/documents/:id/file` (`viewDocumentFile`) with role/assignment authorization, `Cache-Control` headers, and a **View File** button with loading spinner (`Opening...`) on `ReviewApplicationPage.tsx` + object URL cleanup in `documentService.ts`.
+- **PostgreSQL Document Storage (`prisma\schema.prisma`, `server\src\middleware\upload.ts`, `server\src\controllers\documentController.ts`, `server\src\controllers\applicationController.ts`, `server\src\controllers\propertyController.ts`):**
+  - Added `fileData Bytes?` to `Document` and switched Multer to `memoryStorage()` so uploaded files are stored directly in the shared online Prisma Postgres database (`db.prisma.io`) and accessible across all teammates' devices.
+  - Excluded `fileData` from application/property metadata queries so list/detail views remain fast.
 - **Performance & Efficiency Optimizations (`src\App.tsx`, `src\pages\AdminDashboardPage.tsx`, `server\src\config\database.ts`, `server\src\controllers\adminController.ts`):**
   - Converted all 12 route pages in `src\App.tsx` to `React.lazy()` + `Suspense` for route-level code splitting.
   - Updated `AdminDashboardPage.tsx` to update application assignment state locally without re-fetching 4 endpoints.

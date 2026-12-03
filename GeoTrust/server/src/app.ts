@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
+import multer from 'multer';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -73,8 +74,19 @@ app.use(
     res: express.Response,
     _next: express.NextFunction
   ) => {
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res
+          .status(400)
+          .json({ success: false, message: 'File size exceeds the 10 MB limit' });
+      }
+      return res.status(400).json({ success: false, message: err.message });
+    }
+    if (err.message?.includes('not allowed')) {
+      return res.status(400).json({ success: false, message: err.message });
+    }
     console.error(err.stack);
-    res.status(500).json({ success: false, message: 'Internal server error' });
+    return res.status(500).json({ success: false, message: 'Internal server error' });
   }
 );
 

@@ -77,7 +77,18 @@ export const getPropertyById = async (req: AuthRequest, res: Response) => {
   try {
     const property = await prisma.property.findUnique({
       where: { id: req.params.id },
-      include: { documents: true },
+      include: {
+        documents: {
+          select: {
+            id: true,
+            fileName: true,
+            documentType: true,
+            mimeType: true,
+            reviewStatus: true,
+            uploadedAt: true,
+          },
+        },
+      },
     });
 
     if (!property) return sendError(res, 'Property not found', 404);
