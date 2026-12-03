@@ -128,7 +128,7 @@ export const ReviewApplicationPage: React.FC = () => {
                       try {
                         await documentService.openDocument(doc.id);
                       } catch (err: any) {
-                        alert(err.response?.data?.message || 'Unable to open document file');
+                        alert(err.message || err.response?.data?.message || 'Unable to open document file');
                       } finally {
                         setOpeningDocId(null);
                       }

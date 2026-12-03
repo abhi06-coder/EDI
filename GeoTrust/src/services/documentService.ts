@@ -24,10 +24,27 @@ export const documentService = {
   },
 
   async openDocument(id: string) {
-    const res = await api.get(`/documents/${id}/file`, { responseType: 'blob' });
-    const url = URL.createObjectURL(res.data);
-    window.open(url, '_blank', 'noopener,noreferrer');
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    try {
+      const res = await api.get(`/documents/${id}/file`, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err: any) {
+      if (err.response?.data instanceof Blob) {
+        const text = await err.response.data.text();
+        try {
+          const parsed = JSON.parse(text);
+          throw new Error(parsed.message || 'Unable to open document file');
+        } catch (parseErr) {
+          if (parseErr instanceof Error && parseErr.message !== 'Unable to open document file') {
+            // Fall through if JSON.parse failed
+          } else {
+            throw parseErr;
+          }
+        }
+      }
+      throw err;
+    }
   },
 
   async deleteDocument(id: string) {
