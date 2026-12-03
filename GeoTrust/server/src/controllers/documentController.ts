@@ -19,9 +19,10 @@ export const uploadDocument = async (req: AuthRequest, res: Response) => {
         uploadedById: req.user!.id,
         documentType: documentType || 'OTHER',
         fileName: req.file.originalname,
-        storagePath: req.file.path,
+        storagePath: 'postgres',
         mimeType: req.file.mimetype,
         fileSize: BigInt(req.file.size),
+        fileData: req.file.buffer,
         reviewStatus: 'PENDING',
       },
     });
@@ -96,14 +97,19 @@ export const viewDocumentFile = async (req: AuthRequest, res: Response) => {
       return sendError(res, 'Access denied', 403);
     }
 
-    const filePath = path.resolve(doc.storagePath);
-    if (!fs.existsSync(filePath)) {
-      return sendError(res, 'Document file not found on server disk', 404);
-    }
-
     res.setHeader('Content-Type', doc.mimeType);
     res.setHeader('Content-Disposition', `inline; filename="${doc.fileName}"`);
     res.setHeader('Cache-Control', 'private, max-age=300');
+
+    if (doc.fileData) {
+      return res.send(Buffer.from(doc.fileData));
+    }
+
+    const filePath = path.resolve(doc.storagePath);
+    if (!fs.existsSync(filePath)) {
+      return sendError(res, 'Document file not found', 404);
+    }
+
     return res.sendFile(filePath);
   } catch (err) {
     console.error('uploadDocument error:', err);

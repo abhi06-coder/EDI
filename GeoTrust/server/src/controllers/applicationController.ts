@@ -121,7 +121,20 @@ export const getApplicationById = async (req: AuthRequest, res: Response) => {
           include: { officer: { select: { fullName: true } } },
           orderBy: { reviewedAt: 'asc' },
         },
-        applicationDocuments: { include: { document: true } },
+        applicationDocuments: {
+          include: {
+            document: {
+              select: {
+                id: true,
+                fileName: true,
+                documentType: true,
+                mimeType: true,
+                reviewStatus: true,
+                uploadedAt: true,
+              },
+            },
+          },
+        },
       },
     });
 

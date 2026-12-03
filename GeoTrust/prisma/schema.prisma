@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  output   = "../server/node_modules/.prisma/client"
 }
 
 datasource db {
@@ -135,6 +136,7 @@ model Document {
   storagePath  String
   mimeType     String               @db.VarChar(100)
   fileSize     BigInt
+  fileData     Bytes?
   uploadedAt   DateTime             @default(now()) @db.Timestamptz
   reviewStatus DocumentReviewStatus @default(PENDING)
 
