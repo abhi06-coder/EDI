@@ -22,9 +22,23 @@ const PORT = process.env.PORT || 5000;
 // ─── Security Middleware ───────────────────────────────────────────
 app.use(helmet());
 
+const allowedOrigins = Array.from(
+  new Set(
+    [
+      ...(process.env.FRONTEND_URL
+        ? process.env.FRONTEND_URL.split(',').map((origin) =>
+            origin.trim().replace(/\/+$/, '')
+          )
+        : []),
+      'https://geotrust-frontend-i1k0.onrender.com',
+      'http://localhost:5173',
+    ].filter(Boolean)
+  )
+);
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+    origin: allowedOrigins,
     credentials: true,
   })
 );
@@ -92,8 +106,13 @@ app.use(
 
 // ─── Start Server ──────────────────────────────────────────────────
 app.listen(PORT, () => {
-  console.log(`🚀 GeoTrust API server running on http://localhost:${PORT}`);
-  console.log(`📋 Health check: http://localhost:${PORT}/api/health`);
+  const serverUrl =
+    process.env.BACKEND_URL ||
+    (process.env.NODE_ENV === 'production'
+      ? 'https://geotrust-backend-m0lt.onrender.com'
+      : `http://localhost:${PORT}`);
+  console.log(`🚀 GeoTrust API server running on ${serverUrl}`);
+  console.log(`📋 Health check: ${serverUrl}/api/health`);
 });
 
 export default app;
