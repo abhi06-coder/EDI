@@ -69,7 +69,7 @@ export const getReports = async (_req: AuthRequest, res: Response) => {
       ]);
 
     const statusSummary: Record<string, number> = {};
-    statusCounts.forEach((s) => {
+    statusCounts.forEach((s: { status: string; _count: { status: number } }) => {
       statusSummary[s.status] = s._count.status;
     });
 
