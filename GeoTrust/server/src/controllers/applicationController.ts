@@ -67,7 +67,8 @@ export const submitApplication = async (req: AuthRequest, res: Response) => {
       },
       201
     );
-  } catch {
+  } catch (err) {
+    console.error('submitApplication error:', err);
     return sendError(res, 'Internal server error', 500);
   }
 };
@@ -102,7 +103,8 @@ export const getApplications = async (req: AuthRequest, res: Response) => {
     ]);
 
     return sendSuccess(res, 'Applications retrieved successfully', applications);
-  } catch {
+  } catch (err) {
+    console.error('submitApplication error:', err);
     return sendError(res, 'Internal server error', 500);
   }
 };
@@ -132,7 +134,8 @@ export const getApplicationById = async (req: AuthRequest, res: Response) => {
     }
 
     return sendSuccess(res, 'Application details retrieved', app);
-  } catch {
+  } catch (err) {
+    console.error('submitApplication error:', err);
     return sendError(res, 'Internal server error', 500);
   }
 };
@@ -163,7 +166,8 @@ export const trackApplicationStatus = async (req: AuthRequest, res: Response) =>
         remarks: h.remarks,
       })),
     });
-  } catch {
+  } catch (err) {
+    console.error('submitApplication error:', err);
     return sendError(res, 'Internal server error', 500);
   }
 };
@@ -237,7 +241,8 @@ export const resubmitApplication = async (req: AuthRequest, res: Response) => {
       applicationNumber: updated.applicationNumber,
       status: updated.status,
     });
-  } catch {
+  } catch (err) {
+    console.error('submitApplication error:', err);
     return sendError(res, 'Internal server error', 500);
   }
 };
