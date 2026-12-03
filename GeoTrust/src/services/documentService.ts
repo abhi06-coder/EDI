@@ -23,6 +23,13 @@ export const documentService = {
     return res.data;
   },
 
+  async openDocument(id: string) {
+    const res = await api.get(`/documents/${id}/file`, { responseType: 'blob' });
+    const url = URL.createObjectURL(res.data);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  },
+
   async deleteDocument(id: string) {
     const res = await api.delete<ApiResponse<null>>(`/documents/${id}`);
     return res.data;

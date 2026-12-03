@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { applicationService } from '../services/applicationService';
+import { documentService } from '../services/documentService';
 import { Application, VerificationDecision } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
@@ -14,6 +15,7 @@ export const ReviewApplicationPage: React.FC = () => {
   const [decision, setDecision] = useState<VerificationDecision>('RECOMMEND_APPROVAL');
   const [remarks, setRemarks] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [openingDocId, setOpeningDocId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -24,8 +26,8 @@ export const ReviewApplicationPage: React.FC = () => {
     try {
       const res = await applicationService.getApplicationById(appId);
       if (res.data) setApp(res.data);
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Failed to load application details');
     } finally {
       setLoading(false);
     }
@@ -52,7 +54,13 @@ export const ReviewApplicationPage: React.FC = () => {
   };
 
   if (loading) return <LoadingSpinner message="Loading verification record..." />;
-  if (!app) return <div className="p-8 text-center text-red-500">Application not found</div>;
+  if (!app) {
+    return (
+      <div className="p-8 text-center text-red-500">
+        {error || 'Application not found'}
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -110,7 +118,33 @@ export const ReviewApplicationPage: React.FC = () => {
                   <p className="text-sm font-semibold text-gray-900">{doc.fileName}</p>
                   <p className="text-xs text-gray-500">{doc.documentType} • {new Date(doc.uploadedAt).toLocaleDateString()}</p>
                 </div>
-                <StatusBadge status={doc.reviewStatus} />
+                <div className="flex items-center space-x-3">
+                  <StatusBadge status={doc.reviewStatus} />
+                  <button
+                    type="button"
+                    disabled={openingDocId === doc.id}
+                    onClick={async () => {
+                      setOpeningDocId(doc.id);
+                      try {
+                        await documentService.openDocument(doc.id);
+                      } catch (err: any) {
+                        alert(err.response?.data?.message || 'Unable to open document file');
+                      } finally {
+                        setOpeningDocId(null);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 bg-gray-100 hover:bg-gray-200 text-navy text-xs font-semibold rounded-lg transition disabled:opacity-60"
+                  >
+                    {openingDocId === doc.id ? (
+                      <>
+                        <span className="w-3 h-3 border-2 border-navy border-t-transparent rounded-full animate-spin" />
+                        Opening...
+                      </>
+                    ) : (
+                      'View File'
+                    )}
+                  </button>
+                </div>
               </div>
             ))}
           </div>
