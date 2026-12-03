@@ -173,11 +173,13 @@ export const trackApplicationStatus = async (req: AuthRequest, res: Response) =>
       applicationNumber: app.applicationNumber,
       propertyId: app.propertyId,
       currentStatus: app.status,
-      history: app.statusHistory.map((h) => ({
-        status: h.newStatus,
-        date: h.changedAt,
-        remarks: h.remarks,
-      })),
+      history: app.statusHistory.map(
+        (h: { newStatus: string; changedAt: Date; remarks: string | null }) => ({
+          status: h.newStatus,
+          date: h.changedAt,
+          remarks: h.remarks,
+        })
+      ),
     });
   } catch (err) {
     console.error('submitApplication error:', err);

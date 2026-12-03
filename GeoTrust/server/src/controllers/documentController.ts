@@ -89,7 +89,8 @@ export const viewDocumentFile = async (req: AuthRequest, res: Response) => {
     const isAssignedOfficer =
       req.user!.role === 'VERIFICATION_OFFICER' &&
       doc.applicationDocuments.some(
-        (ad) => ad.application.assignedOfficerId === req.user!.id
+        (ad: { application: { assignedOfficerId: string | null } }) =>
+          ad.application.assignedOfficerId === req.user!.id
       );
     const isAdmin = req.user!.role === 'ADMIN';
 
