@@ -37,113 +37,207 @@ export const DashboardPage: React.FC = () => {
     return <LoadingSpinner message="Loading dashboard data..." />;
   }
 
+  const approvedCount = applications.filter((a) => a.status === 'APPROVED').length;
+
   return (
-    <div className="space-y-8">
-      {/* Welcome banner */}
-      <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Welcome back, {user?.fullName}</h1>
-          <p className="text-sm text-gray-500 mt-1">Here is a summary of your registered properties and applications.</p>
+    <div className="flex flex-col gap-gutter-lg">
+      {/* Top Greeting Banner Card */}
+      <section className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-[0_8px_24px_-8px_rgba(15,41,46,0.06)] dark:shadow-none p-gutter-lg md:p-gutter-xl flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
+        <div className="flex flex-col gap-gutter-xs">
+          <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+            Welcome back, {user?.fullName}
+          </h1>
+          <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Monitor your registered land parcels, GIS coordinates, and active verification requests.
+          </p>
         </div>
-        <div className="flex gap-2">
+
+        <div className="flex flex-wrap items-center gap-gutter-sm shrink-0">
           <Link
             to="/properties/new"
-            className="px-4 py-2 bg-trust hover:bg-trust-light text-white text-sm font-semibold rounded-lg shadow-sm transition"
+            className="inline-flex items-center justify-center gap-1.5 px-gutter-md py-2.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-lg shadow-sm transition-transform duration-state-change hover:-translate-y-0.5"
           >
-            + Add Property
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              add
+            </span>
+            <span>Add Property</span>
           </Link>
+
           <Link
             to="/applications"
-            className="px-4 py-2 bg-navy hover:bg-navy-light text-white text-sm font-semibold rounded-lg shadow-sm transition"
+            className="inline-flex items-center justify-center px-gutter-md py-2.5 rounded-full bg-forest-slate dark:bg-dark-surface text-on-forest-slate dark:text-dark-on-surface border border-forest-slate dark:border-dark-outline-variant font-label text-label-lg transition-transform duration-state-change hover:-translate-y-0.5"
           >
             Verification Requests
           </Link>
         </div>
-      </div>
+      </section>
 
-      {/* KPI Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-        <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-          <span className="text-sm font-medium text-gray-500">My Properties</span>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-3xl font-extrabold text-navy">{properties.length}</span>
-            <span className="text-xs text-gray-400">Total recorded</span>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-          <span className="text-sm font-medium text-gray-500">Total Applications</span>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-3xl font-extrabold text-trust">{applications.length}</span>
-            <span className="text-xs text-gray-400">Submitted</span>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-          <span className="text-sm font-medium text-gray-500">Approved</span>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-3xl font-extrabold text-emerald-600">
-              {applications.filter((a) => a.status === 'APPROVED').length}
+      {/* 3 KPI Bento Stat Cards */}
+      <section aria-label="Property summary metrics" className="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+        <article className="h-full rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-[0_8px_24px_-8px_rgba(15,41,46,0.06)] dark:shadow-none p-gutter-lg flex items-center justify-between gap-gutter-md">
+          <div className="flex flex-col gap-1">
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              My Properties
             </span>
-            <span className="text-xs text-gray-400">Verified</span>
+            <span className="font-display text-display-xl-mobile text-light-on-surface dark:text-dark-on-surface tabular-nums">
+              {properties.length}
+            </span>
+            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Total recorded
+            </span>
           </div>
-        </div>
-      </div>
+          <div className="w-12 h-12 rounded-full bg-soft-sage dark:bg-dark-surface text-deep-emerald dark:text-luminous-mint flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+              home_work
+            </span>
+          </div>
+        </article>
 
-      {/* Map & Properties overview */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-          <h2 className="text-lg font-bold text-gray-900 mb-4">GIS Property Map</h2>
+        <article className="h-full rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-[0_8px_24px_-8px_rgba(15,41,46,0.06)] dark:shadow-none p-gutter-lg flex items-center justify-between gap-gutter-md">
+          <div className="flex flex-col gap-1">
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Total Applications
+            </span>
+            <span className="font-display text-display-xl-mobile text-light-on-surface dark:text-dark-on-surface tabular-nums">
+              {applications.length}
+            </span>
+            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Submitted
+            </span>
+          </div>
+          <div className="w-12 h-12 rounded-full bg-soft-sky dark:bg-dark-surface text-on-soft-sky dark:text-soft-sky flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+              description
+            </span>
+          </div>
+        </article>
+
+        <article className="h-full rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-[0_8px_24px_-8px_rgba(15,41,46,0.06)] dark:shadow-none p-gutter-lg flex items-center justify-between gap-gutter-md">
+          <div className="flex flex-col gap-1">
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Approved
+            </span>
+            <span className="font-display text-display-xl-mobile text-light-on-surface dark:text-dark-on-surface tabular-nums">
+              {approvedCount}
+            </span>
+            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Verified
+            </span>
+          </div>
+          <div className="w-12 h-12 rounded-full bg-warm-sand dark:bg-warm-gold/15 text-on-warm-sand dark:text-warm-gold flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+              verified
+            </span>
+          </div>
+        </article>
+      </section>
+
+      {/* Bottom Asymmetric 2-Column Grid (52% Left / 48% Right) */}
+      <section className="grid grid-cols-1 lg:grid-cols-[52fr_48fr] gap-gutter-lg items-stretch">
+        {/* Left Card: Live GIS Property Map */}
+        <article className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-[0_8px_24px_-8px_rgba(15,41,46,0.06)] dark:shadow-none p-gutter-lg flex flex-col gap-gutter-md">
+          <header className="flex items-center justify-between gap-gutter-sm">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-title-lg text-mint-emerald dark:text-luminous-mint" aria-hidden="true">
+                map
+              </span>
+              <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
+                GIS Property Map
+              </h2>
+            </div>
+            <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              OpenStreetMap
+            </span>
+          </header>
+
           {properties.length > 0 ? (
             <PropertyMap properties={properties} height="320px" />
           ) : (
-            <div className="h-80 flex flex-col items-center justify-center bg-gray-50 rounded-lg border border-dashed border-gray-300 text-gray-500 text-sm">
+            <div className="h-[320px] flex flex-col items-center justify-center gap-2 bg-light-surface dark:bg-dark-surface rounded-md border border-dashed border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant text-sm px-4 text-center">
+              <span className="material-symbols-outlined text-headline-lg text-mint-emerald dark:text-luminous-mint" aria-hidden="true">
+                add_location_alt
+              </span>
               <p>No properties mapped yet.</p>
-              <Link to="/properties/new" className="mt-2 text-trust font-medium hover:underline">
+              <Link
+                to="/properties/new"
+                className="font-label text-label-lg text-deep-emerald dark:text-luminous-mint hover:underline"
+              >
                 Register a new property with GPS coordinates
               </Link>
             </div>
           )}
-        </div>
+        </article>
 
-        {/* Recent Applications */}
-        <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold text-gray-900">Recent Applications</h2>
-            <Link to="/applications" className="text-xs font-semibold text-trust hover:underline">
-              View All →
-            </Link>
-          </div>
+        {/* Right Card: Recent Applications */}
+        <article className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-[0_8px_24px_-8px_rgba(15,41,46,0.06)] dark:shadow-none p-gutter-lg flex flex-col justify-between gap-gutter-md">
+          <div className="flex flex-col gap-gutter-md">
+            <header className="flex items-center justify-between gap-gutter-sm">
+              <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
+                Recent Applications
+              </h2>
+              <Link
+                to="/applications"
+                className="inline-flex items-center gap-1 font-label text-label-lg text-deep-emerald dark:text-luminous-mint hover:underline"
+              >
+                <span>View All</span>
+                <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                  arrow_forward
+                </span>
+              </Link>
+            </header>
 
-          {applications.length > 0 ? (
-            <div className="divide-y divide-gray-100">
-              {applications.map((app) => (
-                <div key={app.id} className="py-3 flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-gray-900">{app.applicationNumber}</p>
-                    <p className="text-xs text-gray-500">
-                      Survey: {app.property?.surveyNumber || 'N/A'} • {new Date(app.submittedAt).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <div className="flex items-center space-x-3">
-                    <StatusBadge status={app.status} />
+            {applications.length > 0 ? (
+              <div className="flex flex-col gap-gutter-md">
+                {applications.map((app) => (
+                  <div
+                    key={app.id}
+                    className="rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md transition-colors duration-state-change hover:border-mint-emerald/50"
+                  >
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                          {app.applicationNumber}
+                        </span>
+                        <StatusBadge status={app.status} />
+                      </div>
+                      <p className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                        Survey: {app.property?.surveyNumber || 'N/A'} •{' '}
+                        {new Date(app.submittedAt).toLocaleDateString()}
+                      </p>
+                    </div>
+
                     <Link
                       to={`/applications/${app.id}/track`}
-                      className="text-xs text-navy font-semibold hover:underline"
+                      className="inline-flex items-center justify-center gap-1 px-gutter-md py-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-mint-emerald dark:hover:border-luminous-mint transition-colors shrink-0"
                     >
-                      Track
+                      <span>Track</span>
+                      <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
+                        arrow_forward
+                      </span>
                     </Link>
                   </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="h-64 flex flex-col items-center justify-center text-gray-500 text-sm">
-              <p>No verification applications yet.</p>
-            </div>
-          )}
-        </div>
-      </div>
+                ))}
+              </div>
+            ) : (
+              <div className="h-64 flex flex-col items-center justify-center gap-2 text-light-on-surface-variant dark:text-dark-on-surface-variant text-sm">
+                <span className="material-symbols-outlined text-headline-lg opacity-60" aria-hidden="true">
+                  assignment
+                </span>
+                <p>No verification applications yet.</p>
+              </div>
+            )}
+          </div>
+
+          <div className="pt-gutter-sm border-t border-light-outline dark:border-dark-outline flex items-center justify-between text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span className="font-body text-body-sm">
+              All submissions logged to immutable audit trail
+            </span>
+            <span className="material-symbols-outlined text-body-md text-mint-emerald dark:text-luminous-mint" aria-hidden="true">
+              verified_user
+            </span>
+          </div>
+        </article>
+      </section>
     </div>
   );
 };

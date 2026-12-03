@@ -11,32 +11,52 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className = ''
     switch (status) {
       case 'APPROVED':
       case 'ACCEPTED':
-        return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+        return {
+          pill: 'bg-soft-sage text-on-soft-sage border-mint-emerald/25 dark:bg-luminous-mint/15 dark:text-luminous-mint dark:border-luminous-mint/30',
+          dot: 'bg-deep-emerald dark:bg-luminous-mint',
+        };
       case 'UNDER_REVIEW':
-        return 'bg-blue-100 text-blue-800 border-blue-300';
+        return {
+          pill: 'bg-soft-sky text-on-soft-sky border-on-soft-sky/20 dark:bg-soft-sky/15 dark:text-soft-sky dark:border-soft-sky/25',
+          dot: 'bg-on-soft-sky dark:bg-soft-sky',
+        };
       case 'SUBMITTED':
       case 'PENDING':
-        return 'bg-amber-100 text-amber-800 border-amber-300';
+        return {
+          pill: 'bg-warm-sand text-on-warm-sand border-warm-gold/40 dark:bg-warm-gold/15 dark:text-warm-gold dark:border-warm-gold/30',
+          dot: 'bg-on-warm-sand dark:bg-warm-gold',
+        };
       case 'ADDITIONAL_INFO_REQUIRED':
-        return 'bg-orange-100 text-orange-800 border-orange-300';
+        return {
+          pill: 'bg-warm-sand text-on-warm-sand border-warm-gold/60 dark:bg-warm-gold/20 dark:text-warm-gold dark:border-warm-gold/40',
+          dot: 'bg-on-warm-sand dark:bg-warm-gold animate-pulse',
+        };
       case 'RESUBMITTED':
-        return 'bg-purple-100 text-purple-800 border-purple-300';
+        return {
+          pill: 'bg-soft-indigo text-on-soft-indigo border-on-soft-indigo/20 dark:bg-soft-indigo/15 dark:text-soft-indigo dark:border-soft-indigo/25',
+          dot: 'bg-on-soft-indigo dark:bg-soft-indigo',
+        };
       case 'REJECTED':
-        return 'bg-red-100 text-red-800 border-red-300';
+        return {
+          pill: 'bg-soft-coral text-on-soft-coral border-on-soft-coral/25 dark:bg-soft-coral/15 dark:text-soft-coral dark:border-soft-coral/30',
+          dot: 'bg-on-soft-coral dark:bg-soft-coral',
+        };
       default:
-        return 'bg-gray-100 text-gray-800 border-gray-300';
+        return {
+          pill: 'bg-light-surface text-light-on-surface-variant border-light-outline dark:bg-dark-surface dark:text-dark-on-surface-variant dark:border-dark-outline',
+          dot: 'bg-light-on-surface-variant dark:bg-dark-on-surface-variant',
+        };
     }
   };
 
-  const formatLabel = (val: string) => {
-    return val.replace(/_/g, ' ');
-  };
+  const styles = getBadgeStyle();
 
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${getBadgeStyle()} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-label text-label-sm border whitespace-nowrap ${styles.pill} ${className}`}
     >
-      {formatLabel(status)}
+      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${styles.dot}`} aria-hidden="true" />
+      <span>{status.replace(/_/g, ' ')}</span>
     </span>
   );
 };

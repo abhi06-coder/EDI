@@ -4,19 +4,61 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  margin: 0;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  background-color: #F4F6F8;
-  color: #1F2937;
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    font-family: 'Ubuntu', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background-color: #FAF9F6;
+    color: #0F292E;
+    transition: background-color 240ms cubic-bezier(0.4, 0, 0.2, 1),
+      color 240ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  html.dark body {
+    background-color: #0A1417;
+    color: #F7FDFF;
+  }
 }
 
-/* Leaflet map container height fix */
+.material-symbols-outlined,
+.material-symbols-rounded,
+.material-symbols-sharp,
+.material-icons {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+/* Leaflet map container height & dark mode polish */
 .leaflet-container {
   width: 100%;
   height: 100%;
-  border-radius: 0.5rem;
+  border-radius: 16px;
   z-index: 10;
+  font-family: 'Ubuntu', sans-serif;
+}
+
+html.dark .leaflet-tile-pane {
+  filter: brightness(0.86) contrast(1.06) saturate(0.88);
+}
+
+html.dark .leaflet-control-attribution {
+  background: rgba(17, 30, 34, 0.85) !important;
+  color: #B0CBD1 !important;
+}
+
+html.dark .leaflet-control-attribution a {
+  color: #34D399 !important;
 }

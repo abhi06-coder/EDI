@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { authService } from '../services/authService';
 import { Role } from '../types';
+import { GeoTrustLogo } from '../components/common/GeoTrustLogo';
 
 const ROLE_TABS: {
   role: Role;
@@ -16,21 +17,24 @@ const ROLE_TABS: {
     label: 'Citizen',
     description: 'Manage your land parcels and track verification requests',
     demoEmail: 'citizen@geotrust.gov',
-    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    badgeClass:
+      'bg-soft-sage text-on-soft-sage border-mint-emerald/25 dark:bg-dark-surface dark:text-luminous-mint dark:border-luminous-mint/30',
   },
   {
     role: 'VERIFICATION_OFFICER',
     label: 'Officer',
     description: 'Inspect assigned applications and record verification verdicts',
     demoEmail: 'officer@geotrust.gov',
-    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+    badgeClass:
+      'bg-soft-sky text-on-soft-sky border-on-soft-sky/20 dark:bg-dark-surface dark:text-soft-sky dark:border-soft-sky/30',
   },
   {
     role: 'ADMIN',
     label: 'Admin',
     description: 'Manage users, roles, system reports, and security audit logs',
     demoEmail: 'admin@geotrust.gov',
-    badgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
+    badgeClass:
+      'bg-warm-sand text-on-warm-sand border-warm-gold/30 dark:bg-dark-surface dark:text-warm-gold dark:border-warm-gold/30',
   },
 ];
 
@@ -44,8 +48,11 @@ export const LoginPage: React.FC = () => {
 
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const statusMessage = (location.state as { message?: string } | null)?.message;
 
-  const activeTab = ROLE_TABS.find((t) => t.role === selectedRole)!;
+  const activeIndex = ROLE_TABS.findIndex((t) => t.role === selectedRole);
+  const activeTab = ROLE_TABS[activeIndex >= 0 ? activeIndex : 0];
 
   const handleRoleSelect = (role: Role) => {
     setSelectedRole(role);
@@ -86,116 +93,295 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-[82vh] flex items-center justify-center px-4 py-10">
-      <div className="max-w-md w-full bg-white p-8 rounded-2xl shadow-lg border border-gray-200/80">
-        {/* Header */}
-        <div className="text-center mb-6">
-          <div className="w-12 h-12 bg-gradient-to-br from-trust to-navy text-white font-bold text-2xl flex items-center justify-center rounded-xl mx-auto mb-3 shadow-sm">
-            G
-          </div>
-          <h2 className="text-2xl font-bold text-gray-900 tracking-tight">Sign in to GeoTrust</h2>
-          <p className="text-sm text-gray-500 mt-1.5 min-h-[2.5rem] flex items-center justify-center">
-            {activeTab.description}
-          </p>
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-[44fr_56fr] p-gutter-md lg:p-gutter-lg gap-gutter-lg pb-24 lg:pb-gutter-lg">
+      {/* Left Visual Panel */}
+      <aside className="relative overflow-hidden rounded-xl bg-forest-slate text-on-forest-slate p-gutter-xl pb-20 flex flex-col justify-between gap-gutter-xl shadow-[0_20px_50px_-15px_rgba(15,41,46,0.35)] min-h-[460px] lg:min-h-0">
+        <svg
+          className="absolute inset-0 w-full h-full opacity-10 pointer-events-none"
+          viewBox="0 0 600 840"
+          fill="none"
+          preserveAspectRatio="xMidYMid slice"
+          aria-hidden="true"
+        >
+          <path d="M-40 180 C 120 120, 260 240, 420 160 C 520 110, 580 150, 640 120" stroke="#34D399" strokeWidth="1.5" />
+          <path d="M-40 230 C 140 170, 280 290, 440 210 C 540 160, 590 200, 640 170" stroke="#34D399" strokeWidth="1" />
+          <path d="M-40 620 C 100 560, 260 670, 400 590 C 500 530, 560 580, 640 540" stroke="#FFFFFF" strokeWidth="1.2" />
+          <circle cx="480" cy="140" r="110" stroke="#34D399" strokeWidth="1" strokeDasharray="4 6" />
+        </svg>
+
+        {/* Top Bar */}
+        <div className="relative z-10 flex items-center justify-between gap-gutter-md">
+          <Link
+            to="/"
+            className="flex items-center gap-gutter-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luminous-mint rounded-full"
+          >
+            <GeoTrustLogo variant="dark-surface" className="w-8 h-8" />
+            <span className="font-display text-title-lg text-on-forest-slate tracking-tight">
+              GeoTrust
+            </span>
+          </Link>
+
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-on-forest-slate/10 hover:bg-on-forest-slate/15 text-on-forest-slate font-label text-label-sm border border-on-forest-slate/15 transition-colors duration-state-change"
+          >
+            <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+              arrow_back
+            </span>
+            <span>Back to Home</span>
+          </Link>
         </div>
 
-        {/* Role Selector Tabs */}
-        <div className="grid grid-cols-3 gap-1.5 bg-gray-100 p-1 rounded-xl mb-6">
-          {ROLE_TABS.map((tab) => (
-            <button
-              key={tab.role}
-              type="button"
-              onClick={() => handleRoleSelect(tab.role)}
-              className={`py-2 px-2 text-xs font-semibold rounded-lg transition-all ${
-                selectedRole === tab.role
-                  ? 'bg-navy text-white shadow-sm'
-                  : 'text-gray-600 hover:text-gray-900 hover:bg-white/60'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        {/* Centerpiece Floating Spatial Widget */}
+        <div className="relative z-10 flex flex-col items-center justify-center my-auto py-gutter-lg">
+          <div className="w-full max-w-sm rounded-xl bg-dark-surface-container/95 border border-luminous-mint/25 p-gutter-md shadow-[0_24px_48px_-12px_rgba(0,0,0,0.55)] -rotate-2 hover:rotate-0 transition-transform duration-state-change ease-state-change">
+            <div className="flex items-center justify-between gap-gutter-sm mb-gutter-md">
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-luminous-mint/15 border border-luminous-mint/35 font-mono text-mono-sm text-luminous-mint tabular-nums">
+                <span className="w-2 h-2 rounded-full bg-luminous-mint animate-pulse" aria-hidden="true" />
+                <span>✓ VERIFIED WORKFLOW • GT-2026-73921</span>
+              </span>
+            </div>
 
-        {error && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-600 mb-1.5">
-              Email Address
-            </label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={activeTab.demoEmail}
-              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm bg-gray-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-trust focus:border-transparent transition"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-600 mb-1.5">
-              Password
-            </label>
-            <div className="relative">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-3.5 py-2.5 pr-16 border border-gray-300 rounded-xl text-sm bg-gray-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-trust focus:border-transparent transition"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-gray-500 hover:text-navy"
+            <div className="relative rounded-md overflow-hidden bg-dark-surface border border-dark-outline h-48 mb-gutter-md">
+              <svg
+                className="w-full h-full"
+                viewBox="0 0 400 200"
+                fill="none"
+                preserveAspectRatio="xMidYMid slice"
+                aria-label="Pune spatial parcel Survey No. 142/A-2"
               >
-                {showPassword ? 'Hide' : 'Show'}
-              </button>
+                <g stroke="#1B3439" strokeWidth="1">
+                  <line x1="0" y1="40" x2="400" y2="40" />
+                  <line x1="0" y1="80" x2="400" y2="80" />
+                  <line x1="0" y1="120" x2="400" y2="120" />
+                  <line x1="0" y1="160" x2="400" y2="160" />
+                  <line x1="80" y1="0" x2="80" y2="200" />
+                  <line x1="160" y1="0" x2="160" y2="200" />
+                  <line x1="240" y1="0" x2="240" y2="200" />
+                  <line x1="320" y1="0" x2="320" y2="200" />
+                </g>
+                <path
+                  d="M-10 155 C 90 135, 190 170, 290 130 C 340 110, 380 120, 410 105"
+                  stroke="#10B981"
+                  strokeOpacity="0.22"
+                  strokeWidth="12"
+                  strokeLinecap="round"
+                />
+                <polygon
+                  points="145,52 248,44 268,118 160,132"
+                  fill="#10B981"
+                  fillOpacity="0.22"
+                  stroke="#34D399"
+                  strokeWidth="2.2"
+                  strokeLinejoin="round"
+                />
+                <circle cx="145" cy="52" r="3.5" fill="#0A1417" stroke="#34D399" strokeWidth="1.8" />
+                <circle cx="248" cy="44" r="3.5" fill="#0A1417" stroke="#34D399" strokeWidth="1.8" />
+                <circle cx="268" cy="118" r="3.5" fill="#0A1417" stroke="#34D399" strokeWidth="1.8" />
+                <circle cx="160" cy="132" r="3.5" fill="#0A1417" stroke="#34D399" strokeWidth="1.8" />
+              </svg>
+
+              <div className="absolute top-[44%] left-[52%] -translate-x-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-none">
+                <span className="absolute w-9 h-9 rounded-full bg-luminous-mint/35 animate-ping" />
+                <span className="relative w-4 h-4 rounded-full bg-luminous-mint border-2 border-dark-surface shadow-md" />
+              </div>
+
+              <div className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-forest-slate/90 border border-on-forest-slate/15">
+                <span className="material-symbols-outlined text-body-sm text-luminous-mint" aria-hidden="true">
+                  location_on
+                </span>
+                <span className="font-mono text-mono-sm text-on-forest-slate tabular-nums">
+                  18.5204° N, 73.8567° E
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-gutter-sm px-1">
+              <div>
+                <p className="font-mono text-mono-sm text-on-forest-slate tabular-nums">
+                  Survey No. 142/A-2
+                </p>
+                <p className="font-body text-body-sm text-dark-on-surface-variant">
+                  Pune Municipal Division
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-on-forest-slate/10 font-label text-label-sm text-luminous-mint">
+                <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
+                  verified
+                </span>
+                <span>Active</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Feature Pills */}
+        <div className="relative z-10 flex flex-wrap items-center gap-gutter-sm">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-on-forest-slate/10 border border-on-forest-slate/15 font-label text-label-sm text-on-forest-slate">
+            <span className="material-symbols-outlined text-body-md text-luminous-mint" aria-hidden="true">
+              key
+            </span>
+            <span>JWT Auth</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-on-forest-slate/10 border border-on-forest-slate/15 font-label text-label-sm text-on-forest-slate">
+            <span className="material-symbols-outlined text-body-md text-luminous-mint" aria-hidden="true">
+              admin_panel_settings
+            </span>
+            <span>RBAC Roles</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-on-forest-slate/10 border border-on-forest-slate/15 font-label text-label-sm text-on-forest-slate">
+            <span className="material-symbols-outlined text-body-md text-luminous-mint" aria-hidden="true">
+              history
+            </span>
+            <span>Audit Logged</span>
+          </span>
+        </div>
+      </aside>
+
+      {/* Right Form Area */}
+      <main className="flex items-center justify-center py-gutter-lg px-gutter-sm sm:px-gutter-lg">
+        <div className="w-full max-w-[440px] rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-[0_20px_50px_-15px_rgba(15,41,46,0.08)] dark:shadow-[0_20px_50px_-15px_rgba(0,0,0,0.45)] p-gutter-xl flex flex-col gap-gutter-lg">
+          <header className="flex flex-col gap-gutter-xs">
+            <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+              Sign in to GeoTrust
+            </h1>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant min-h-[2.75rem]">
+              {activeTab.description}
+            </p>
+          </header>
+
+          {/* Interactive Segmented Role Switcher */}
+          <div
+            role="tablist"
+            aria-label="Select account role"
+            className="relative grid grid-cols-3 p-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline"
+          >
+            <span
+              aria-hidden="true"
+              style={{ transform: `translateX(${activeIndex * 100}%)` }}
+              className="absolute top-1 left-1 w-[calc((100%-8px)/3)] h-9 rounded-full bg-forest-slate dark:bg-luminous-mint transition-transform duration-state-change ease-state-change"
+            />
+            {ROLE_TABS.map((tab) => {
+              const isSelected = selectedRole === tab.role;
+              return (
+                <button
+                  key={tab.role}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => handleRoleSelect(tab.role)}
+                  className={`relative z-10 h-9 rounded-full font-label text-label-lg transition-colors duration-state-change ${
+                    isSelected
+                      ? 'text-on-forest-slate dark:text-on-luminous-mint'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {statusMessage && (
+            <div className="p-3 rounded bg-soft-sage dark:bg-luminous-mint/15 border border-mint-emerald/30 text-on-soft-sage dark:text-luminous-mint font-body text-body-sm">
+              {statusMessage}
+            </div>
+          )}
+
+          {error && (
+            <div className="p-3 rounded bg-soft-coral dark:bg-soft-coral/15 border border-on-soft-coral/30 text-on-soft-coral dark:text-soft-coral font-body text-body-sm">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="login-email"
+                className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant"
+              >
+                Email Address
+              </label>
+              <input
+                id="login-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={activeTab.demoEmail}
+                className="w-full px-gutter-md py-3 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-mint-emerald focus:border-mint-emerald transition"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="login-password"
+                className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant"
+              >
+                Password
+              </label>
+              <div className="relative flex items-center">
+                <input
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full pl-gutter-md pr-16 py-3 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-mint-emerald focus:border-mint-emerald transition"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 px-2 py-1 rounded font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
+                >
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="mt-gutter-xs w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-3.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-lg shadow-sm transition-transform duration-state-change ease-state-change hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint-emerald disabled:opacity-50"
+            >
+              <span>{loading ? 'Authenticating...' : `Sign In as ${activeTab.label}`}</span>
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                arrow_forward
+              </span>
+            </button>
+          </form>
+
+          {/* Quick-Fill Seeded Test Credentials */}
+          <div className="flex flex-col gap-gutter-sm pt-gutter-md border-t border-light-outline dark:border-dark-outline">
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
+              Quick-fill seeded test credentials
+            </p>
+            <div className="grid grid-cols-3 gap-gutter-sm">
+              {ROLE_TABS.map((tab) => (
+                <button
+                  key={tab.role}
+                  type="button"
+                  onClick={() => handleDemoFill(tab)}
+                  className={`inline-flex items-center justify-center px-gutter-sm py-2 rounded-full border font-label text-label-sm transition-transform duration-state-change hover:-translate-y-0.5 ${tab.badgeClass}`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-2.5 px-4 bg-navy hover:bg-navy-light text-white font-semibold rounded-xl shadow-sm transition duration-150 disabled:opacity-50 text-sm mt-2"
-          >
-            {loading ? 'Authenticating...' : `Sign In as ${activeTab.label}`}
-          </button>
-        </form>
-
-        {/* Quick-Fill Demo Accounts */}
-        <div className="mt-6 pt-5 border-t border-gray-100">
-          <p className="text-xs font-medium text-gray-400 text-center mb-2.5">
-            Quick-fill seeded test credentials
+          <p className="text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Don&apos;t have an account?
+            <Link
+              to="/register"
+              className="font-label text-label-sm text-deep-emerald dark:text-luminous-mint hover:underline ml-1"
+            >
+              Register as Citizen
+            </Link>
           </p>
-          <div className="grid grid-cols-3 gap-2">
-            {ROLE_TABS.map((tab) => (
-              <button
-                key={tab.role}
-                type="button"
-                onClick={() => handleDemoFill(tab)}
-                className={`py-1.5 px-2 text-xs font-semibold border rounded-lg transition hover:opacity-80 ${tab.badgeClass}`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
         </div>
-
-        <div className="mt-6 text-center text-sm text-gray-600">
-          Don't have an account?{' '}
-          <Link to="/register" className="font-semibold text-trust hover:underline">
-            Register as Citizen
-          </Link>
-        </div>
-      </div>
+      </main>
     </div>
   );
 };

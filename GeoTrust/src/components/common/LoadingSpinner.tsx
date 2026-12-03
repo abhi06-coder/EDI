@@ -8,16 +8,20 @@ interface LoadingSpinnerProps {
 export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({ size = 'md', message }) => {
   const sizeClasses = {
     sm: 'w-5 h-5 border-2',
-    md: 'w-8 h-8 border-3',
+    md: 'w-9 h-9 border-[3px]',
     lg: 'w-12 h-12 border-4',
   };
 
   return (
-    <div className="flex flex-col items-center justify-center p-6 space-y-3">
+    <div className="flex flex-col items-center justify-center p-8 space-y-3">
       <div
-        className={`${sizeClasses[size]} border-gray-200 border-t-trust rounded-full animate-spin`}
+        className={`${sizeClasses[size]} border-light-outline dark:border-dark-outline border-t-mint-emerald dark:border-t-luminous-mint rounded-full animate-spin`}
       />
-      {message && <p className="text-sm font-medium text-gray-600">{message}</p>}
+      {message && (
+        <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          {message}
+        </p>
+      )}
     </div>
   );
 };

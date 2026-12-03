@@ -1,65 +1,103 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { GeoTrustLogo } from '../common/GeoTrustLogo';
 
 export const Navbar: React.FC = () => {
   const { user, logout, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isHome = location.pathname === '/';
 
   const handleLogout = async () => {
     await logout();
     navigate('/login');
   };
 
-  return (
-    <header className="bg-navy text-white shadow-md sticky top-0 z-30">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between h-16 items-center">
-          <div className="flex items-center space-x-3">
-            <Link to="/" className="flex items-center space-x-2">
-              <div className="w-8 h-8 rounded bg-trust flex items-center justify-center font-bold text-lg text-white">
-                G
-              </div>
-              <span className="font-bold text-xl tracking-wide">GeoTrust</span>
-            </Link>
-            <span className="hidden md:inline-block text-xs bg-navy-light text-gray-300 px-2 py-0.5 rounded border border-gray-700">
-              Land Governance
-            </span>
-          </div>
+  const dashboardPath =
+    user?.role === 'VERIFICATION_OFFICER'
+      ? '/officer/dashboard'
+      : user?.role === 'ADMIN'
+      ? '/admin/dashboard'
+      : '/dashboard';
 
-          <div className="flex items-center space-x-4">
-            {isAuthenticated ? (
-              <>
-                <div className="hidden sm:flex flex-col text-right">
-                  <span className="text-sm font-semibold">{user?.fullName}</span>
-                  <span className="text-xs text-gray-300 capitalize">{user?.role?.replace(/_/g, ' ')}</span>
-                </div>
-                <button
-                  onClick={handleLogout}
-                  className="bg-navy-light hover:bg-red-700 text-xs sm:text-sm font-medium py-1.5 px-3 rounded transition-colors"
-                >
-                  Logout
-                </button>
-              </>
-            ) : (
-              <div className="flex items-center space-x-2">
-                <Link
-                  to="/login"
-                  className="text-sm font-medium text-gray-200 hover:text-white px-3 py-1.5 rounded transition"
-                >
-                  Sign In
-                </Link>
-                <Link
-                  to="/register"
-                  className="text-sm font-medium bg-trust hover:bg-trust-light text-white px-3.5 py-1.5 rounded transition shadow-sm"
-                >
-                  Register
-                </Link>
-              </div>
-            )}
-          </div>
+  return (
+    <div className="w-full px-gutter-md md:px-page-margin pt-5 sticky top-0 z-40">
+      <header className="max-w-7xl mx-auto rounded-full bg-light-surface-container/90 dark:bg-dark-surface-container/90 backdrop-blur-md border border-light-outline dark:border-dark-outline shadow-[0_8px_30px_-10px_rgba(15,41,46,0.08)] dark:shadow-[0_8px_30px_-10px_rgba(0,0,0,0.45)] px-gutter-md md:px-gutter-lg py-2.5 flex items-center justify-between gap-gutter-sm md:gap-gutter-md">
+        <Link
+          to="/"
+          className="flex items-center gap-gutter-sm shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint-emerald rounded-full pr-gutter-xs"
+        >
+          <GeoTrustLogo variant="light" className="w-8 h-8" />
+          <span className="font-display text-title-lg text-light-on-surface dark:text-dark-on-surface tracking-tight">
+            GeoTrust
+          </span>
+        </Link>
+
+        {isHome && (
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-gutter-xl">
+            <a
+              href="#gis-map"
+              className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+            >
+              GIS Map
+            </a>
+            <a
+              href="#verification"
+              className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+            >
+              Verification
+            </a>
+            <a
+              href="#audit-trail"
+              className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+            >
+              Audit Trail
+            </a>
+          </nav>
+        )}
+
+        <div className="flex items-center gap-gutter-sm md:gap-gutter-md shrink-0">
+          {isAuthenticated ? (
+            <>
+              <Link
+                to={dashboardPath}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-lg shadow-sm transition-transform duration-state-change hover:-translate-y-0.5"
+              >
+                <span>Dashboard</span>
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  arrow_forward
+                </span>
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-on-soft-coral dark:hover:text-soft-coral px-3 py-1.5 rounded-full transition-colors"
+              >
+                Logout
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                to="/login"
+                className="shrink-0 font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:text-deep-emerald dark:hover:text-luminous-mint transition-colors duration-state-change px-gutter-xs md:px-gutter-sm py-gutter-xs"
+              >
+                Sign In
+              </Link>
+              <Link
+                to="/register"
+                className="shrink-0 inline-flex items-center justify-center gap-gutter-xs px-3.5 md:px-gutter-md py-2 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-lg shadow-sm transition-transform duration-state-change ease-state-change hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint-emerald"
+              >
+                <span>Get Started</span>
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  arrow_forward
+                </span>
+              </Link>
+            </>
+          )}
         </div>
-      </div>
-    </header>
+      </header>
+    </div>
   );
 };

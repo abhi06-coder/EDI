@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { applicationService } from '../services/applicationService';
 import { documentService } from '../services/documentService';
 import { useAuth } from '../context/AuthContext';
-import { DocumentType } from '../types';
+import { Application, DocumentType } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 
@@ -17,7 +17,9 @@ export const TrackApplicationPage: React.FC = () => {
     currentStatus: string;
     history: { status: string; date: string; remarks?: string }[];
   } | null>(null);
+  const [details, setDetails] = useState<Application | null>(null);
   const [loading, setLoading] = useState(true);
+  const [openingDocId, setOpeningDocId] = useState<string | null>(null);
 
   // Resubmission form state
   const [remarks, setRemarks] = useState('');
@@ -33,8 +35,12 @@ export const TrackApplicationPage: React.FC = () => {
 
   const fetchTrackData = async (appId: string) => {
     try {
-      const res = await applicationService.trackApplication(appId);
-      if (res.data) setData(res.data);
+      const [trackRes, detailRes] = await Promise.all([
+        applicationService.trackApplication(appId),
+        applicationService.getApplicationById(appId).catch(() => null),
+      ]);
+      if (trackRes.data) setData(trackRes.data);
+      if (detailRes?.data) setDetails(detailRes.data);
     } catch (err) {
       console.error(err);
     } finally {
@@ -71,7 +77,9 @@ export const TrackApplicationPage: React.FC = () => {
       if (res.success) {
         setRemarks('');
         setFile(null);
-        setSubmitSuccess('Additional information submitted! Your application is now marked as RESUBMITTED.');
+        setSubmitSuccess(
+          'Additional information submitted! Your application is now marked as RESUBMITTED.'
+        );
         await fetchTrackData(id);
       } else {
         setSubmitError(res.message || 'Resubmission failed');
@@ -83,60 +91,136 @@ export const TrackApplicationPage: React.FC = () => {
     }
   };
 
+  const handleOpenDoc = async (docId: string) => {
+    setOpeningDocId(docId);
+    try {
+      await documentService.openDocument(docId);
+    } catch (err: any) {
+      console.error('Failed to open document:', err);
+      alert(err?.message || err?.response?.data?.message || 'Unable to open document file');
+    } finally {
+      setOpeningDocId(null);
+    }
+  };
+
   if (loading) return <LoadingSpinner message="Loading application lifecycle..." />;
-  if (!data) return <div className="p-8 text-center text-red-500">Application not found</div>;
+  if (!data) {
+    return (
+      <div className="p-8 text-center text-on-soft-coral dark:text-soft-coral">
+        Application not found
+      </div>
+    );
+  }
 
   const needsInfo = data.currentStatus === 'ADDITIONAL_INFO_REQUIRED';
   const latestRemark =
     data.history.length > 0 ? data.history[data.history.length - 1].remarks : null;
 
+  const getTimelineNodeStyle = (status: string, isLast: boolean) => {
+    if (isLast && status === 'RESUBMITTED') {
+      return {
+        circle:
+          'bg-soft-indigo dark:bg-soft-indigo/25 border-2 border-on-soft-indigo dark:border-soft-indigo text-on-soft-indigo dark:text-soft-indigo',
+        icon: 'autorenew',
+      };
+    }
+    if (status === 'APPROVED') {
+      return {
+        circle:
+          'bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald shadow-sm',
+        icon: 'verified',
+      };
+    }
+    if (status === 'REJECTED') {
+      return {
+        circle:
+          'bg-soft-coral dark:bg-soft-coral/25 border border-on-soft-coral/40 text-on-soft-coral dark:text-soft-coral',
+        icon: 'close',
+      };
+    }
+    if (status === 'ADDITIONAL_INFO_REQUIRED') {
+      return {
+        circle:
+          'bg-warm-sand dark:bg-warm-gold/20 border border-warm-gold text-on-warm-sand dark:text-warm-gold',
+        icon: 'priority_high',
+      };
+    }
+    if (status === 'UNDER_REVIEW') {
+      return {
+        circle:
+          'bg-soft-sky dark:bg-soft-sky/20 border border-on-soft-sky/40 text-on-soft-sky dark:text-soft-sky',
+        icon: 'fact_check',
+      };
+    }
+    return {
+      circle:
+        'bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald shadow-sm',
+      icon: 'check',
+    };
+  };
+
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col gap-gutter-lg">
+      {/* Top Header Banner Card */}
+      <section className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-[0_8px_24px_-8px_rgba(15,41,46,0.06)] dark:shadow-none p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-md">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Application Status History</h1>
-          <p className="text-sm font-mono text-gray-500 mt-1">Ref: {data.applicationNumber}</p>
-        </div>
-        <div className="flex items-center space-x-3">
-          <StatusBadge status={data.currentStatus} />
           <Link
             to="/applications"
-            className="text-xs text-navy font-semibold hover:underline"
+            className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-deep-emerald dark:hover:text-luminous-mint transition-colors"
           >
-            ← Back
+            <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+              arrow_back
+            </span>
+            <span>Back to Applications</span>
           </Link>
         </div>
-      </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+          <div className="flex flex-col gap-1">
+            <h1 className="font-mono text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
+              {data.applicationNumber}
+            </h1>
+            {details?.property && (
+              <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Survey No. {details.property.surveyNumber} • {details.property.propertyType} •{' '}
+                {details.property.district}, {details.property.state}
+              </p>
+            )}
+          </div>
+
+          <StatusBadge status={data.currentStatus} className="self-start sm:self-auto" />
+        </div>
+      </section>
 
       {submitSuccess && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm rounded-xl">
+        <div className="p-gutter-md rounded-xl bg-soft-sage dark:bg-luminous-mint/15 border border-mint-emerald/30 text-on-soft-sage dark:text-luminous-mint font-body text-body-sm">
           {submitSuccess}
         </div>
       )}
 
       {/* Citizen Additional Info Submission Form */}
       {needsInfo && user?.role === 'USER' && (
-        <div className="bg-orange-50/70 p-6 sm:p-8 rounded-xl border border-orange-200 shadow-sm space-y-4">
+        <section className="rounded-xl bg-warm-sand/60 dark:bg-warm-gold/10 border border-warm-gold/40 p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-md">
           <div>
-            <h2 className="text-lg font-bold text-orange-900">
+            <h2 className="font-headline text-title-lg text-on-warm-sand dark:text-warm-gold">
               Additional Information Requested
             </h2>
             {latestRemark && (
-              <p className="text-sm text-orange-800 mt-1 bg-white/80 p-3 rounded-lg border border-orange-200">
-                <span className="font-semibold">Officer Remarks:</span> {latestRemark}
+              <p className="font-body text-body-sm text-on-warm-sand dark:text-warm-gold mt-2 bg-light-surface-container/80 dark:bg-dark-surface/80 p-3 rounded border border-warm-gold/30">
+                <strong className="font-semibold">Officer Remarks:</strong> {latestRemark}
               </p>
             )}
           </div>
 
           {submitError && (
-            <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg">
+            <div className="p-3 rounded bg-soft-coral dark:bg-soft-coral/15 border border-on-soft-coral/30 text-on-soft-coral dark:text-soft-coral font-body text-body-sm">
               {submitError}
             </div>
           )}
 
-          <form onSubmit={handleResubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+          <form onSubmit={handleResubmit} className="flex flex-col gap-gutter-md">
+            <div className="flex flex-col gap-1.5">
+              <label className="font-label text-label-sm text-on-warm-sand dark:text-warm-gold">
                 Your Response / Clarification *
               </label>
               <textarea
@@ -144,31 +228,31 @@ export const TrackApplicationPage: React.FC = () => {
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value)}
                 placeholder="Provide the requested clarification or details..."
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-trust"
+                className="w-full px-gutter-md py-2.5 rounded bg-light-surface-container dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-mint-emerald"
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+              <div className="flex flex-col gap-1.5">
+                <label className="font-label text-label-sm text-on-warm-sand dark:text-warm-gold">
                   Attach Additional Document (Optional)
                 </label>
                 <input
                   type="file"
                   accept=".pdf,.jpg,.jpeg,.png"
                   onChange={(e) => setFile(e.target.files ? e.target.files[0] : null)}
-                  className="w-full text-xs text-gray-500 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-white file:text-gray-700 hover:file:bg-gray-100"
+                  className="w-full font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:font-label file:text-label-sm file:bg-forest-slate file:text-on-forest-slate dark:file:bg-luminous-mint dark:file:text-on-luminous-mint"
                 />
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+              <div className="flex flex-col gap-1.5">
+                <label className="font-label text-label-sm text-on-warm-sand dark:text-warm-gold">
                   Document Type
                 </label>
                 <select
                   value={docType}
                   onChange={(e) => setDocType(e.target.value as DocumentType)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-trust"
+                  className="w-full px-gutter-md py-2.5 rounded bg-light-surface-container dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-mint-emerald"
                 >
                   <option value="PROPERTY_RECORD">Property Record (7/12 / 8A)</option>
                   <option value="OWNERSHIP_DOCUMENT">Ownership Document / Sale Deed</option>
@@ -183,44 +267,162 @@ export const TrackApplicationPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-5 py-2.5 bg-trust hover:bg-trust-light text-white font-semibold rounded-lg text-sm shadow transition disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-gutter-lg py-2.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-lg shadow-sm transition-transform duration-state-change hover:-translate-y-0.5 disabled:opacity-50"
               >
-                {submitting ? 'Resubmitting...' : 'Submit Additional Info & Resubmit'}
+                <span>{submitting ? 'Resubmitting...' : 'Submit Additional Info & Resubmit'}</span>
               </button>
             </div>
           </form>
-        </div>
+        </section>
       )}
 
-      <div className="bg-white p-6 sm:p-8 rounded-xl border border-gray-200 shadow-sm">
-        <h3 className="font-bold text-gray-900 text-sm mb-6 uppercase tracking-wider">
-          Verification Timeline
-        </h3>
+      {/* Two-Column Tracking Workspace (60% Timeline / 40% Documents & Quick Info) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[60fr_40fr] gap-gutter-lg items-start">
+        {/* Left Card: Verification Audit Timeline */}
+        <section className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-[0_8px_24px_-8px_rgba(15,41,46,0.06)] dark:shadow-none p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-lg">
+          <header className="flex items-center justify-between gap-2">
+            <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
+              Verification Audit Timeline
+            </h2>
+            <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {data.history?.length || 0} Events
+            </span>
+          </header>
 
-        <div className="relative border-l-2 border-gray-200 ml-4 space-y-8 pb-4">
           {data.history && data.history.length > 0 ? (
-            data.history.map((item, idx) => (
-              <div key={idx} className="relative pl-6">
-                <div className="absolute -left-[9px] top-1 w-4 h-4 rounded-full bg-trust border-4 border-white shadow-sm" />
+            <div className="relative flex flex-col gap-gutter-lg pl-2">
+              <div
+                className="absolute left-5 top-4 bottom-4 w-0.5 bg-mint-emerald/40 dark:bg-luminous-mint/30"
+                aria-hidden="true"
+              />
 
-                <div className="space-y-1">
-                  <div className="flex items-center space-x-2">
-                    <StatusBadge status={item.status} />
-                    <span className="text-xs text-gray-400">
-                      {new Date(item.date).toLocaleString()}
-                    </span>
+              {data.history.map((item, idx) => {
+                const isLast = idx === data.history.length - 1;
+                const node = getTimelineNodeStyle(item.status, isLast);
+                return (
+                  <div key={idx} className="relative flex items-start gap-gutter-md">
+                    <div
+                      className={`relative z-10 w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${node.circle}`}
+                    >
+                      <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
+                        {node.icon}
+                      </span>
+                    </div>
+
+                    <div className="flex-1 flex flex-col gap-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <StatusBadge status={item.status} />
+                        <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                          {new Date(item.date).toLocaleString()}
+                        </span>
+                      </div>
+                      {item.remarks && (
+                        <div className="rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-3">
+                          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            {item.remarks}
+                          </p>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  {item.remarks && (
-                    <p className="text-sm text-gray-600 bg-gray-50 p-3 rounded-lg border border-gray-100 mt-2">
-                      {item.remarks}
-                    </p>
-                  )}
-                </div>
-              </div>
-            ))
+                );
+              })}
+            </div>
           ) : (
-            <div className="pl-6 text-sm text-gray-500">No transition history logged yet.</div>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              No transition history logged yet.
+            </p>
           )}
+        </section>
+
+        {/* Right Column Stack */}
+        <div className="flex flex-col gap-gutter-lg">
+          {/* Attached Supporting Documents */}
+          <section className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-[0_8px_24px_-8px_rgba(15,41,46,0.06)] dark:shadow-none p-gutter-lg flex flex-col gap-gutter-md">
+            <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
+              Attached Supporting Documents
+            </h2>
+
+            {details?.applicationDocuments && details.applicationDocuments.length > 0 ? (
+              <div className="flex flex-col gap-gutter-sm">
+                {details.applicationDocuments.map(({ document: doc }) => (
+                  <div
+                    key={doc.id}
+                    className="rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-3 flex items-center justify-between gap-gutter-sm"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded bg-soft-sage dark:bg-dark-surface-container text-deep-emerald dark:text-luminous-mint flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                          {doc.mimeType?.includes('pdf') ? 'picture_as_pdf' : 'image'}
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate">
+                          {doc.fileName}
+                        </p>
+                        <div className="mt-1">
+                          <StatusBadge status={doc.reviewStatus} />
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={openingDocId === doc.id}
+                      onClick={() => handleOpenDoc(doc.id)}
+                      aria-label={`View ${doc.fileName}`}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-mint-emerald transition-colors disabled:opacity-50 shrink-0"
+                    >
+                      <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
+                        visibility
+                      </span>
+                      <span>{openingDocId === doc.id ? 'Opening...' : 'View'}</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant italic">
+                No documents attached with this application.
+              </p>
+            )}
+          </section>
+
+          {/* Parcel Quick Info Card */}
+          <section className="rounded-xl bg-forest-slate text-on-forest-slate p-gutter-lg flex flex-col gap-gutter-md shadow-[0_16px_40px_-12px_rgba(15,41,46,0.3)]">
+            <h2 className="font-headline text-title-md text-luminous-mint uppercase tracking-wider">
+              Parcel Quick Info
+            </h2>
+
+            <div className="flex flex-col gap-gutter-sm pt-gutter-xs border-t border-on-forest-slate/15">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-label text-label-sm text-dark-on-surface-variant">Area</span>
+                <span className="font-mono text-mono-sm text-on-forest-slate tabular-nums">
+                  {details?.property
+                    ? `${details.property.area} ${details.property.areaUnit}`
+                    : '—'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-label text-label-sm text-dark-on-surface-variant">GPS</span>
+                <span className="font-mono text-mono-sm text-on-forest-slate tabular-nums">
+                  {details?.property?.latitude && details?.property?.longitude
+                    ? `${Number(details.property.latitude).toFixed(4)}, ${Number(
+                        details.property.longitude
+                      ).toFixed(4)}`
+                    : 'Not Set'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-label text-label-sm text-dark-on-surface-variant">
+                  Assigned Officer
+                </span>
+                <span className="font-body text-body-sm text-on-forest-slate">
+                  {details?.assignedOfficer?.fullName || 'Awaiting Assignment'}
+                </span>
+              </div>
+            </div>
+          </section>
         </div>
       </div>
     </div>
