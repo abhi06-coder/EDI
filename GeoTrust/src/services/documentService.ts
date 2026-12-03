@@ -26,26 +26,6 @@ export const documentService = {
   async openDocument(id: string) {
     try {
       const res = await api.get(`/documents/${id}/file`, { responseType: 'blob' });
-<<<<<<< HEAD
-      const url = URL.createObjectURL(res.data);
-      window.open(url, '_blank', 'noopener,noreferrer');
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (err: any) {
-      if (err.response?.data instanceof Blob) {
-        const text = await err.response.data.text();
-        try {
-          const parsed = JSON.parse(text);
-          throw new Error(parsed.message || 'Unable to open document file');
-        } catch (parseErr) {
-          if (parseErr instanceof Error && parseErr.message !== 'Unable to open document file') {
-            // Fall through if JSON.parse failed
-          } else {
-            throw parseErr;
-          }
-        }
-      }
-      throw err;
-=======
       const contentType =
         res.headers['content-type'] || res.data?.type || 'application/octet-stream';
       const blob = new Blob([res.data], { type: contentType });
@@ -86,7 +66,6 @@ export const documentService = {
         err
       );
       throw new Error(message);
->>>>>>> 174051424ae0e6e8f1496d399db4117a05b92fdc
     }
   },
 

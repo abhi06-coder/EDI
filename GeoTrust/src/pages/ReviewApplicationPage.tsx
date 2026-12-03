@@ -128,12 +128,8 @@ export const ReviewApplicationPage: React.FC = () => {
                       try {
                         await documentService.openDocument(doc.id);
                       } catch (err: any) {
-<<<<<<< HEAD
-                        alert(err.message || err.response?.data?.message || 'Unable to open document file');
-=======
                         console.error('Failed to open document:', err);
                         alert(err?.message || err?.response?.data?.message || 'Unable to open document file');
->>>>>>> 174051424ae0e6e8f1496d399db4117a05b92fdc
                       } finally {
                         setOpeningDocId(null);
                       }
