@@ -6,7 +6,7 @@ import { AuthRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
 
 export const uploadDocument = async (req: AuthRequest, res: Response) => {
-  if (!req.file) {
+  if (!req.file || !req.file.buffer) {
     return sendError(res, 'No file uploaded or file type/size is invalid', 400);
   }
 
@@ -65,7 +65,7 @@ export const getDocumentById = async (req: AuthRequest, res: Response) => {
       uploadedAt: doc.uploadedAt,
     });
   } catch (err) {
-    console.error('uploadDocument error:', err);
+    console.error('getDocumentById error:', err);
     return sendError(res, 'Internal server error', 500);
   }
 };
@@ -98,12 +98,20 @@ export const viewDocumentFile = async (req: AuthRequest, res: Response) => {
       return sendError(res, 'Access denied', 403);
     }
 
-    res.setHeader('Content-Type', doc.mimeType);
-    res.setHeader('Content-Disposition', `inline; filename="${doc.fileName}"`);
+    const encodedFileName = encodeURIComponent(doc.fileName);
+    res.setHeader('Content-Type', doc.mimeType || 'application/octet-stream');
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${encodedFileName}"; filename*=UTF-8''${encodedFileName}`
+    );
     res.setHeader('Cache-Control', 'private, max-age=300');
 
     if (doc.fileData) {
       return res.send(Buffer.from(doc.fileData));
+    }
+
+    if (!doc.storagePath || doc.storagePath === 'postgres') {
+      return sendError(res, 'Document file not found', 404);
     }
 
     const filePath = path.resolve(doc.storagePath);
@@ -113,7 +121,7 @@ export const viewDocumentFile = async (req: AuthRequest, res: Response) => {
 
     return res.sendFile(filePath);
   } catch (err) {
-    console.error('uploadDocument error:', err);
+    console.error('viewDocumentFile error:', err);
     return sendError(res, 'Internal server error', 500);
   }
 };
@@ -130,7 +138,7 @@ export const deleteDocument = async (req: AuthRequest, res: Response) => {
     await prisma.document.delete({ where: { id: req.params.id } });
     return sendSuccess(res, 'Document deleted successfully');
   } catch (err) {
-    console.error('uploadDocument error:', err);
+    console.error('deleteDocument error:', err);
     return sendError(res, 'Internal server error', 500);
   }
 };
