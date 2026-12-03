@@ -155,12 +155,87 @@ export const trackApplicationStatus = async (req: AuthRequest, res: Response) =>
     return sendSuccess(res, 'Application status retrieved', {
       applicationId: app.id,
       applicationNumber: app.applicationNumber,
+      propertyId: app.propertyId,
       currentStatus: app.status,
       history: app.statusHistory.map((h) => ({
         status: h.newStatus,
         date: h.changedAt,
         remarks: h.remarks,
       })),
+    });
+  } catch {
+    return sendError(res, 'Internal server error', 500);
+  }
+};
+
+export const resubmitApplication = async (req: AuthRequest, res: Response) => {
+  const { remarks, documentIds } = req.body;
+
+  try {
+    const app = await prisma.application.findUnique({
+      where: { id: req.params.id },
+    });
+
+    if (!app) return sendError(res, 'Application not found', 404);
+    if (app.applicantId !== req.user!.id) {
+      return sendError(res, 'Access denied', 403);
+    }
+    if (app.status !== 'ADDITIONAL_INFO_REQUIRED') {
+      return sendError(
+        res,
+        'Application can only be resubmitted when status is ADDITIONAL_INFO_REQUIRED',
+        400
+      );
+    }
+    if (!remarks?.trim() && (!documentIds || documentIds.length === 0)) {
+      return sendError(
+        res,
+        'Please provide remarks or attach at least one document to resubmit',
+        400
+      );
+    }
+
+    const updated = await prisma.application.update({
+      where: { id: app.id },
+      data: {
+        status: 'RESUBMITTED',
+        applicantRemarks: remarks?.trim() || app.applicantRemarks,
+        applicationDocuments:
+          documentIds && documentIds.length > 0
+            ? {
+                create: documentIds.map((docId: string) => ({
+                  documentId: docId,
+                  attachedAt: new Date(),
+                })),
+              }
+            : undefined,
+      },
+    });
+
+    await prisma.applicationStatusHistory.create({
+      data: {
+        applicationId: app.id,
+        changedById: req.user!.id,
+        previousStatus: 'ADDITIONAL_INFO_REQUIRED',
+        newStatus: 'RESUBMITTED',
+        remarks: remarks?.trim() || 'Additional information submitted by applicant',
+      },
+    });
+
+    if (app.assignedOfficerId) {
+      await prisma.notification.create({
+        data: {
+          userId: app.assignedOfficerId,
+          title: 'Application Resubmitted',
+          message: `Applicant submitted additional info for ${app.applicationNumber}.`,
+        },
+      });
+    }
+
+    return sendSuccess(res, 'Application resubmitted successfully', {
+      id: updated.id,
+      applicationNumber: updated.applicationNumber,
+      status: updated.status,
     });
   } catch {
     return sendError(res, 'Internal server error', 500);

@@ -1,6 +1,6 @@
 # GeoTrust – Project Progress Log
 
-**Last Updated:** 2026-12-02  
+**Last Updated:** 2026-12-03  
 **Project Root:** `d:\EDI\GeoTrust`  
 **Specification Source:** `d:\EDI\` (`PRD.md`, `SRS.md`, `UIUX.md`, `DDD.md`, `TAD.md`, `API-doc.md`, `TAC.md`)
 
@@ -13,12 +13,12 @@
 | **Phase 1: Specification Review** | ✅ Complete | Reviewed all 7 EDI markdown specifications (`PRD.md`, `SRS.md`, `UIUX.md`, `DDD.md`, `TAD.md`, `API-doc.md`, `TAC.md`) |
 | **Phase 2: Project Scaffolding & Config** | ✅ Complete | Root and server `package.json`, TypeScript configs, Vite, Tailwind CSS, PostCSS, `.env.example`, `.gitignore` |
 | **Phase 3: Database Schema** | ✅ Complete | `prisma/schema.prisma` with all 9 PostgreSQL models, 5 enums, relations, and indexes |
-| **Phase 4: Backend API (`server/`)** | ✅ Complete | Express + TypeScript API with JWT auth, RBAC, Multer uploads, validation, 7 controllers, 7 route modules |
-| **Phase 5: Frontend App (`src/`)** | ✅ Complete | React 18 + TypeScript + Tailwind + Leaflet GIS map, AuthContext, 5 API services, 12 pages |
+| **Phase 4: Backend API (`server/`)** | ✅ Complete | Express + TypeScript API with JWT auth, RBAC, Multer uploads, document streaming, resubmission, validation, 7 controllers, 7 route modules |
+| **Phase 5: Frontend App (`src/`)** | ✅ Complete | React 18 + TypeScript + Tailwind + Leaflet GIS map, AuthContext, 5 API services, 12 pages, multi-role login, admin assignment & resubmission UI |
 | **Phase 6: Documentation** | ✅ Complete | `README.md`, `CODE_EXPLANATION.md`, `PROGRESS_LOG.md` |
 | **Phase 7: Dependency Installation** | ✅ Complete | `node_modules/` and `package-lock.json` present in both `GeoTrust/` and `GeoTrust/server/` |
-| **Phase 8: Database & Env Setup** | ✅ Complete | `server\.env` configured, online Prisma Postgres database migrated (`prisma migrate deploy` succeeded) |
-| **Phase 9: Build & Verification** | 🔄 In Progress | Backend (`server\dist\`) & Frontend (`dist\`) TypeScript/Vite builds passed; UAT & account seeding remaining |
+| **Phase 8: Database & Env Setup** | ✅ Complete | `server\.env` configured, online Prisma Postgres (`db.prisma.io`) migrated, and role accounts seeded via `server\src\seed.ts` |
+| **Phase 9: Build & Verification** | 🔄 In Progress | Backend (`server\dist\`) & Frontend (`dist\`) TypeScript/Vite builds passing; end-to-end UAT (`TAC.md`) in progress |
 
 ---
 
@@ -115,10 +115,30 @@
 
 ---
 
-## 3. Remaining Steps Before Launch
+## 3. Updates & Enhancements (2026-12-03)
 
-1. **PostgreSQL Setup:** Install/start PostgreSQL and create the `geotrust` database.
-2. **Environment File:** Copy `.env.example` to `d:\EDI\GeoTrust\server\.env` and configure `DATABASE_URL` and `JWT_SECRET`.
-3. **Prisma Migration:** Generate the Prisma client and apply the initial migration against `prisma/schema.prisma`.
-4. **Build Verification:** Run `npm.cmd run build` in both `d:\EDI\GeoTrust` and `d:\EDI\GeoTrust\server` to verify zero TypeScript/Vite compilation errors.
-5. **End-to-End & UAT Verification:** Seed an initial `ADMIN` and `VERIFICATION_OFFICER` user, start both servers, and test workflows against `TAC.md`.
+- **Database Seeding (`d:\EDI\GeoTrust\server\src\seed.ts`, `server\package.json`):**
+  - Added `"seed": "ts-node src/seed.ts"` and seeded accounts for `ADMIN` (`admin@geotrust.gov`), `VERIFICATION_OFFICER` (`officer@geotrust.gov`), and `USER` (`citizen@geotrust.gov`) plus a sample property (`142/A-2`, Pune, Maharashtra) on the online Prisma Postgres database.
+- **UI Polish & Multi-Role Login (`src\pages\LoginPage.tsx`, `src\components\layout\Sidebar.tsx`, `src\pages\HomePage.tsx`, `src\index.css`):**
+  - Added Citizen / Officer / Admin role selector tabs, Show/Hide password toggle, and quick-fill buttons on `LoginPage.tsx`.
+  - Replaced emoji icons with SVG icons in `Sidebar.tsx` and `HomePage.tsx`; moved Leaflet `@import` to line 1 of `src\index.css` to resolve CSS ordering warning.
+- **Admin Application Assignment UI (`src\pages\AdminDashboardPage.tsx`):**
+  - Added the **Application Assignment Queue** table allowing Admins to assign `SUBMITTED` applications to `VERIFICATION_OFFICER` users (`PATCH /api/officer/applications/:id/assign`).
+- **BigInt Serialization Fix (`server\src\utils\response.ts`, `src\pages\ReviewApplicationPage.tsx`):**
+  - Fixed `BigInt` (`Document.fileSize`) JSON serialization inside `sendSuccess` so `GET /api/applications/:id` no longer returns 500 when documents are attached; improved error display on `ReviewApplicationPage.tsx`.
+- **Citizen Resubmission Flow (`server\src\controllers\applicationController.ts`, `server\src\routes\applicationRoutes.ts`, `src\services\applicationService.ts`, `src\pages\TrackApplicationPage.tsx`, `src\pages\ApplicationsPage.tsx`):**
+  - Added `POST /api/applications/:id/resubmit` (`resubmitApplication`) and UI form on `TrackApplicationPage.tsx` + `Submit Info →` action on `ApplicationsPage.tsx` for `ADDITIONAL_INFO_REQUIRED` → `RESUBMITTED`.
+- **Officer Document Viewing (`server\src\controllers\documentController.ts`, `server\src\routes\documentRoutes.ts`, `src\services\documentService.ts`, `src\pages\ReviewApplicationPage.tsx`):**
+  - Added `GET /api/documents/:id/file` (`viewDocumentFile`) with role/assignment authorization, `Cache-Control` headers, and a **View File** button with loading spinner (`Opening...`) on `ReviewApplicationPage.tsx` + object URL cleanup in `documentService.ts`.
+- **Performance & Efficiency Optimizations (`src\App.tsx`, `src\pages\AdminDashboardPage.tsx`, `server\src\config\database.ts`, `server\src\controllers\adminController.ts`):**
+  - Converted all 12 route pages in `src\App.tsx` to `React.lazy()` + `Suspense` for route-level code splitting.
+  - Updated `AdminDashboardPage.tsx` to update application assignment state locally without re-fetching 4 endpoints.
+  - Disabled verbose per-query Prisma console logging in `database.ts` and reduced `getAuditLogs` default limit from 100 to 50.
+
+---
+
+## 4. Remaining Steps Before Launch
+
+1. **Optional UI Enhancements:** In-app notification bell dropdown in `Navbar.tsx`, property edit/map click-to-pin, and shared cloud file storage (S3/Supabase Storage/Cloudinary) if deploying across multiple machines.
+2. **End-to-End & UAT Verification:** Complete full workflow testing against `d:\EDI\TAC.md`.
+3. **Production Deployment (When Ready):** Deploy backend (`server/`) and frontend (`dist/`) and update `FRONTEND_URL` / API base URL.

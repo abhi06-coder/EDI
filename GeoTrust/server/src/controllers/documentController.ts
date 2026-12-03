@@ -1,4 +1,6 @@
 import { Response } from 'express';
+import path from 'path';
+import fs from 'fs';
 import prisma from '../config/database';
 import { AuthRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
@@ -60,6 +62,47 @@ export const getDocumentById = async (req: AuthRequest, res: Response) => {
       mimeType: doc.mimeType,
       uploadedAt: doc.uploadedAt,
     });
+  } catch {
+    return sendError(res, 'Internal server error', 500);
+  }
+};
+
+export const viewDocumentFile = async (req: AuthRequest, res: Response) => {
+  try {
+    const doc = await prisma.document.findUnique({
+      where: { id: req.params.id },
+      include: {
+        applicationDocuments: {
+          include: {
+            application: { select: { assignedOfficerId: true } },
+          },
+        },
+      },
+    });
+
+    if (!doc) return sendError(res, 'Document not found', 404);
+
+    const isOwner = doc.uploadedById === req.user!.id;
+    const isAssignedOfficer =
+      req.user!.role === 'VERIFICATION_OFFICER' &&
+      doc.applicationDocuments.some(
+        (ad) => ad.application.assignedOfficerId === req.user!.id
+      );
+    const isAdmin = req.user!.role === 'ADMIN';
+
+    if (!isOwner && !isAssignedOfficer && !isAdmin) {
+      return sendError(res, 'Access denied', 403);
+    }
+
+    const filePath = path.resolve(doc.storagePath);
+    if (!fs.existsSync(filePath)) {
+      return sendError(res, 'Document file not found on server disk', 404);
+    }
+
+    res.setHeader('Content-Type', doc.mimeType);
+    res.setHeader('Content-Disposition', `inline; filename="${doc.fileName}"`);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    return res.sendFile(filePath);
   } catch {
     return sendError(res, 'Internal server error', 500);
   }

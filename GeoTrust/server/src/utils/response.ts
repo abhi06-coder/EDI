@@ -9,7 +9,16 @@ export const sendSuccess = (
   data: unknown = null,
   statusCode = 200
 ) => {
-  return res.status(statusCode).json({ success: true, message, data });
+  // Convert Prisma BigInt values (e.g. Document.fileSize) so JSON.stringify never throws
+  const safeData =
+    data === null || data === undefined
+      ? data
+      : JSON.parse(
+          JSON.stringify(data, (_key, value) =>
+            typeof value === 'bigint' ? Number(value) : value
+          )
+        );
+  return res.status(statusCode).json({ success: true, message, data: safeData });
 };
 
 /**

@@ -23,9 +23,18 @@ export const applicationService = {
     const res = await api.get<ApiResponse<{
       applicationId: string;
       applicationNumber: string;
+      propertyId: string;
       currentStatus: ApplicationStatus;
       history: { status: ApplicationStatus; date: string; remarks?: string }[];
     }>>(`/applications/${id}/status`);
+    return res.data;
+  },
+
+  async resubmitApplication(id: string, data: { remarks?: string; documentIds?: string[] }) {
+    const res = await api.post<ApiResponse<{ id: string; applicationNumber: string; status: ApplicationStatus }>>(
+      `/applications/${id}/resubmit`,
+      data
+    );
     return res.data;
   },
 

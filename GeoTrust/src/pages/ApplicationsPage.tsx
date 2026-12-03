@@ -137,12 +137,21 @@ export const ApplicationsPage: React.FC = () => {
                       <StatusBadge status={app.status} />
                     </td>
                     <td className="px-6 py-4 text-right space-x-2">
-                      <Link
-                        to={`/applications/${app.id}/track`}
-                        className="text-xs font-semibold text-navy hover:underline"
-                      >
-                        Track History →
-                      </Link>
+                      {app.status === 'ADDITIONAL_INFO_REQUIRED' ? (
+                        <Link
+                          to={`/applications/${app.id}/track`}
+                          className="inline-block px-3 py-1 bg-orange-100 text-orange-800 hover:bg-orange-200 rounded-lg text-xs font-semibold transition"
+                        >
+                          Submit Info →
+                        </Link>
+                      ) : (
+                        <Link
+                          to={`/applications/${app.id}/track`}
+                          className="text-xs font-semibold text-navy hover:underline"
+                        >
+                          Track History →
+                        </Link>
+                      )}
                     </td>
                   </tr>
                 ))}

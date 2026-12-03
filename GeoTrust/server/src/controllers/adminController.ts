@@ -88,7 +88,7 @@ export const getAuditLogs = async (_req: AuthRequest, res: Response) => {
   try {
     const logs = await prisma.auditLog.findMany({
       orderBy: { createdAt: 'desc' },
-      take: 100,
+      take: 50,
       include: {
         user: { select: { fullName: true, email: true } },
       },
