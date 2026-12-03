@@ -15,6 +15,7 @@ router.use(authenticate);
 // upload.single('file') processes the multipart/form-data request
 router.post('/', upload.single('file'), uploadDocument);
 router.get('/:id/file', viewDocumentFile);
+router.get('/:id/download', viewDocumentFile);
 router.get('/:id', getDocumentById);
 router.delete('/:id', deleteDocument);
 
