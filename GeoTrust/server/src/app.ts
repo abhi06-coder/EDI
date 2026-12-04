@@ -15,6 +15,7 @@ import applicationRoutes from './routes/applicationRoutes';
 import officerRoutes from './routes/officerRoutes';
 import adminRoutes from './routes/adminRoutes';
 import notificationRoutes from './routes/notificationRoutes';
+import aiRoutes from './routes/aiRoutes';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -82,6 +83,7 @@ app.use('/api/applications', applicationRoutes);
 app.use('/api/officer', officerRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/ai', aiRoutes);
 
 // ─── Global Error Handler ──────────────────────────────────────────
 app.use(

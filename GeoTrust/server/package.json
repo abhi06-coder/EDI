@@ -13,6 +13,7 @@
     "seed": "ts-node src/seed.ts"
   },
   "dependencies": {
+    "@google/genai": "^3.7.0",
     "@prisma/client": "^5.22.0",
     "@turf/turf": "^7.5.1",
     "bcryptjs": "^2.4.3",

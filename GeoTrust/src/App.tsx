@@ -16,6 +16,7 @@ import { ReviewApplicationPage } from './pages/ReviewApplicationPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
 import { LoadingSpinner } from './components/common/LoadingSpinner';
+import { GeoTrustChatbot } from './components/ai/GeoTrustChatbot';
 
 // Route guard for authenticated users
 const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: string[] }> = ({
@@ -127,6 +128,7 @@ export const App: React.FC = () => {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Layout>
+          <GeoTrustChatbot />
         </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>
