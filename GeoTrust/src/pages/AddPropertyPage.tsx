@@ -44,16 +44,19 @@ export const AddPropertyPage: React.FC = () => {
     return calculateGeodesicAreaSqMeters(boundaryPoints);
   }, [boundaryPoints]);
 
-  // Auto-populate Total Area (in Acres) & Area Unit whenever polygon changes, unless manually overridden
+  // Auto-populate Total Area & Area Unit whenever polygon changes, unless manually overridden
   useEffect(() => {
     if (boundaryPoints.length >= 3 && polygonAreaSqMeters !== null) {
       if (!isAreaManuallyOverridden) {
-        const acres = fromSqMeters(polygonAreaSqMeters, 'ACRES');
-        setFormData((prev) => ({
-          ...prev,
-          area: formatAreaNumber(acres, 'ACRES'),
-          areaUnit: 'ACRES',
-        }));
+        setFormData((prev) => {
+          const targetUnit = prev.areaUnit || 'ACRES';
+          const converted = fromSqMeters(polygonAreaSqMeters, targetUnit);
+          return {
+            ...prev,
+            area: formatAreaNumber(converted, targetUnit),
+            areaUnit: targetUnit,
+          };
+        });
       }
     } else if (boundaryPoints.length === 0) {
       setIsAreaManuallyOverridden(false);
@@ -533,7 +536,7 @@ export const AddPropertyPage: React.FC = () => {
                   Parcel Boundary Polygon ({boundaryPoints.length} corners)
                 </h3>
                 <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Click parcel corners directly on the satellite map, or enter/paste boundary coordinates (min 3 points) to auto-calculate area.
+                  Click corners on the satellite map, drag numbered handles to fine-tune, or paste coordinates (min 3 points).
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -591,6 +594,16 @@ export const AddPropertyPage: React.FC = () => {
               points={boundaryPoints}
               center={mapCenter}
               onAddPoint={(pt) => setBoundaryPoints((prev) => [...prev, pt])}
+              onUpdatePoint={(index, point) =>
+                setBoundaryPoints((prev) =>
+                  prev.map((pt, i) =>
+                    i === index
+                      ? [Number(point.lat.toFixed(6)), Number(point.lng.toFixed(6))]
+                      : pt
+                  )
+                )
+              }
+              onUndoPoint={() => setBoundaryPoints((prev) => prev.slice(0, -1))}
               height="360px"
             />
 

@@ -72,4 +72,14 @@ html.dark .leaflet-control-attribution a {
 .geotrust-corner-handle {
   background: transparent;
   border: none;
+  cursor: grab !important;
+}
+
+.geotrust-corner-handle > div {
+  cursor: grab !important;
+}
+
+.geotrust-corner-handle:active,
+.geotrust-corner-handle:active > div {
+  cursor: grabbing !important;
 }
