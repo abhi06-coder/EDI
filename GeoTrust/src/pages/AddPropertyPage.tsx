@@ -1,7 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { propertyService } from '../services/propertyService';
 import { BoundaryPickerMap } from '../components/map/PropertyMap';
+import {
+  AreaUnit,
+  calculateGeodesicAreaSqMeters,
+  convertAreaUnit,
+  formatAreaNumber,
+  fromSqMeters,
+  toSqMeters,
+} from '../utils/geoArea';
 
 export const AddPropertyPage: React.FC = () => {
   const navigate = useNavigate();
@@ -10,7 +18,7 @@ export const AddPropertyPage: React.FC = () => {
     surveyNumber: '',
     propertyType: 'AGRICULTURAL',
     area: '',
-    areaUnit: 'ACRES',
+    areaUnit: 'ACRES' as AreaUnit,
     address: '',
     village: '',
     taluka: '',
@@ -22,6 +30,7 @@ export const AddPropertyPage: React.FC = () => {
   });
 
   const [boundaryPoints, setBoundaryPoints] = useState<[number, number][]>([]);
+  const [isAreaManuallyOverridden, setIsAreaManuallyOverridden] = useState(false);
   const [cornerLat, setCornerLat] = useState('');
   const [cornerLng, setCornerLng] = useState('');
   const [pasteInput, setPasteInput] = useState('');
@@ -30,10 +39,87 @@ export const AddPropertyPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const polygonAreaSqMeters = useMemo(() => {
+    if (boundaryPoints.length < 3) return null;
+    return calculateGeodesicAreaSqMeters(boundaryPoints);
+  }, [boundaryPoints]);
+
+  // Auto-populate Total Area (in Acres) & Area Unit whenever polygon changes, unless manually overridden
+  useEffect(() => {
+    if (boundaryPoints.length >= 3 && polygonAreaSqMeters !== null) {
+      if (!isAreaManuallyOverridden) {
+        const acres = fromSqMeters(polygonAreaSqMeters, 'ACRES');
+        setFormData((prev) => ({
+          ...prev,
+          area: formatAreaNumber(acres, 'ACRES'),
+          areaUnit: 'ACRES',
+        }));
+      }
+    } else if (boundaryPoints.length === 0) {
+      setIsAreaManuallyOverridden(false);
+    }
+  }, [boundaryPoints.length, polygonAreaSqMeters, isAreaManuallyOverridden]);
+
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
   ) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+
+    if (name === 'area') {
+      setIsAreaManuallyOverridden(true);
+      setFormData((prev) => ({ ...prev, area: value }));
+      return;
+    }
+
+    if (name === 'areaUnit') {
+      const nextUnit = value as AreaUnit;
+      setFormData((prev) => {
+        if (!isAreaManuallyOverridden && polygonAreaSqMeters && polygonAreaSqMeters > 0) {
+          const converted = fromSqMeters(polygonAreaSqMeters, nextUnit);
+          return {
+            ...prev,
+            areaUnit: nextUnit,
+            area: formatAreaNumber(converted, nextUnit),
+          };
+        }
+
+        const currentVal = parseFloat(prev.area);
+        if (!Number.isNaN(currentVal) && currentVal > 0) {
+          const converted = convertAreaUnit(currentVal, prev.areaUnit, nextUnit);
+          return {
+            ...prev,
+            areaUnit: nextUnit,
+            area: formatAreaNumber(converted, nextUnit),
+          };
+        }
+
+        return { ...prev, areaUnit: nextUnit };
+      });
+      return;
+    }
+
+    setFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleResetToPolygonArea = () => {
+    if (!polygonAreaSqMeters || polygonAreaSqMeters <= 0) return;
+    setIsAreaManuallyOverridden(false);
+    const acres = fromSqMeters(polygonAreaSqMeters, 'ACRES');
+    setFormData((prev) => ({
+      ...prev,
+      area: formatAreaNumber(acres, 'ACRES'),
+      areaUnit: 'ACRES',
+    }));
+  };
+
+  const handleClearBoundary = () => {
+    setBoundaryPoints([]);
+    setIsAreaManuallyOverridden(false);
+    setFormData((prev) => ({
+      ...prev,
+      area: '',
+      areaUnit: 'ACRES',
+    }));
   };
 
   const handleUseCurrentLocation = () => {
@@ -162,6 +248,18 @@ export const AddPropertyPage: React.FC = () => {
       ? [parsedLat, parsedLng]
       : undefined;
 
+  // Compute live unit equivalents from exact polygon sqMeters (if active & un-overridden) or typed numeric area
+  const activeSqMeters = useMemo(() => {
+    if (!isAreaManuallyOverridden && polygonAreaSqMeters && polygonAreaSqMeters > 0) {
+      return polygonAreaSqMeters;
+    }
+    const typed = parseFloat(formData.area);
+    if (!Number.isNaN(typed) && typed > 0) {
+      return toSqMeters(typed, formData.areaUnit);
+    }
+    return 0;
+  }, [isAreaManuallyOverridden, polygonAreaSqMeters, formData.area, formData.areaUnit]);
+
   const inputClass =
     'w-full px-gutter-md py-2.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-mint-emerald focus:border-mint-emerald transition';
   const labelClass =
@@ -175,11 +273,11 @@ export const AddPropertyPage: React.FC = () => {
           Register New Property
         </h1>
         <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          Provide official parcel information, GIS coordinates, and parcel boundary polygon
+          Provide official parcel information, satellite GIS coordinates, and parcel boundary polygon
         </p>
       </header>
 
-      <div className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-[0_8px_24px_-8px_rgba(15,41,46,0.06)] dark:shadow-none p-gutter-lg">
+      <div className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-[0_8px_24px_-8px_rgba(15,41,46,0.06)] dark:shadow-none p-gutter-lg md:p-gutter-xl">
         {error && (
           <div className="mb-gutter-md p-gutter-md rounded-xl bg-soft-coral dark:bg-soft-coral/15 border border-on-soft-coral/30 text-on-soft-coral dark:text-soft-coral font-body text-body-sm">
             {error}
@@ -189,21 +287,27 @@ export const AddPropertyPage: React.FC = () => {
         <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-lg">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
             <div className="flex flex-col gap-1.5">
-              <label className={labelClass}>Survey / Plot Number *</label>
+              <label htmlFor="prop-survey" className={labelClass}>
+                Survey / Plot Number *
+              </label>
               <input
+                id="prop-survey"
                 type="text"
                 name="surveyNumber"
                 required
                 value={formData.surveyNumber}
                 onChange={handleChange}
                 placeholder="e.g. 142/A-2"
-                className={inputClass}
+                className={`${inputClass} font-mono text-mono-sm tabular-nums`}
               />
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className={labelClass}>Property Type *</label>
+              <label htmlFor="prop-type" className={labelClass}>
+                Property Type *
+              </label>
               <select
+                id="prop-type"
                 name="propertyType"
                 value={formData.propertyType}
                 onChange={handleChange}
@@ -217,41 +321,105 @@ export const AddPropertyPage: React.FC = () => {
               </select>
             </div>
 
+            {/* Total Area * with live auto-calc badge */}
             <div className="flex flex-col gap-1.5">
-              <label className={labelClass}>Total Area *</label>
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <label htmlFor="prop-area" className={labelClass}>
+                  Total Area *
+                </label>
+
+                {boundaryPoints.length >= 3 && polygonAreaSqMeters !== null && (
+                  !isAreaManuallyOverridden ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-soft-sage dark:bg-luminous-mint/15 border border-mint-emerald/35 font-label text-[11px] text-on-soft-sage dark:text-luminous-mint">
+                      <span className="w-1.5 h-1.5 rounded-full bg-mint-emerald dark:bg-luminous-mint" aria-hidden="true" />
+                      <span>Auto-calculated from {boundaryPoints.length}-corner polygon</span>
+                    </span>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-warm-sand dark:bg-warm-gold/15 font-label text-[11px] text-on-warm-sand dark:text-warm-gold">
+                        Manual override
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleResetToPolygonArea}
+                        className="font-label text-[11px] text-deep-emerald dark:text-luminous-mint hover:underline"
+                      >
+                        Sync polygon ({formatAreaNumber(fromSqMeters(polygonAreaSqMeters, 'ACRES'), 'ACRES')} ac)
+                      </button>
+                    </div>
+                  )
+                )}
+              </div>
+
               <input
+                id="prop-area"
                 type="number"
-                step="0.01"
-                min="0.01"
+                step="any"
+                min="0.0001"
                 name="area"
                 required
                 value={formData.area}
                 onChange={handleChange}
-                placeholder="e.g. 2.45"
-                className={inputClass}
+                placeholder="e.g. 2.45 (or draw polygon below)"
+                className={`${inputClass} font-mono text-mono-sm tabular-nums`}
               />
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className={labelClass}>Area Unit *</label>
+              <label htmlFor="prop-unit" className={labelClass}>
+                Area Unit *
+              </label>
               <select
+                id="prop-unit"
                 name="areaUnit"
                 value={formData.areaUnit}
                 onChange={handleChange}
                 className={inputClass}
               >
                 <option value="ACRES">Acres</option>
-                <option value="HECTARES">Hectares</option>
-                <option value="SQ_FT">Square Feet</option>
-                <option value="SQ_METERS">Square Meters</option>
                 <option value="GUNTHA">Guntha</option>
+                <option value="HECTARES">Hectares</option>
+                <option value="SQ_METERS">Sq. Meters</option>
+                <option value="SQ_FT">Sq. Feet</option>
               </select>
             </div>
           </div>
 
+          {/* Live Unit Conversion Readout */}
+          {activeSqMeters > 0 && (
+            <div className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-md py-2.5 flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div className="flex items-center gap-1.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span className="material-symbols-outlined text-body-md text-mint-emerald dark:text-luminous-mint" aria-hidden="true">
+                  straighten
+                </span>
+                <span className="font-label text-label-sm">Live Equivalent Units:</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 font-mono text-mono-sm tabular-nums">
+                <span className="px-2.5 py-0.5 rounded-full bg-soft-sage/80 dark:bg-luminous-mint/15 text-on-soft-sage dark:text-luminous-mint">
+                  {formatAreaNumber(fromSqMeters(activeSqMeters, 'ACRES'), 'ACRES')} Acres
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-warm-sand/80 dark:bg-warm-gold/15 text-on-warm-sand dark:text-warm-gold">
+                  {formatAreaNumber(fromSqMeters(activeSqMeters, 'GUNTHA'), 'GUNTHA')} Guntha
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-soft-sky/80 dark:bg-soft-sky/15 text-on-soft-sky dark:text-soft-sky">
+                  {formatAreaNumber(fromSqMeters(activeSqMeters, 'HECTARES'), 'HECTARES')} Ha
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface">
+                  {Number(activeSqMeters.toFixed(2)).toLocaleString()} Sq.m
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface">
+                  {Number(fromSqMeters(activeSqMeters, 'SQ_FT').toFixed(2)).toLocaleString()} Sq.ft
+                </span>
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-col gap-1.5">
-            <label className={labelClass}>Full Physical Address *</label>
+            <label htmlFor="prop-address" className={labelClass}>
+              Full Physical Address *
+            </label>
             <textarea
+              id="prop-address"
               name="address"
               rows={2}
               required
@@ -264,8 +432,11 @@ export const AddPropertyPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
             <div className="flex flex-col gap-1.5">
-              <label className={labelClass}>Village / Town</label>
+              <label htmlFor="prop-village" className={labelClass}>
+                Village / Town
+              </label>
               <input
+                id="prop-village"
                 type="text"
                 name="village"
                 value={formData.village}
@@ -274,8 +445,11 @@ export const AddPropertyPage: React.FC = () => {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className={labelClass}>District *</label>
+              <label htmlFor="prop-district" className={labelClass}>
+                District *
+              </label>
               <input
+                id="prop-district"
                 type="text"
                 name="district"
                 required
@@ -285,8 +459,11 @@ export const AddPropertyPage: React.FC = () => {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className={labelClass}>State *</label>
+              <label htmlFor="prop-state" className={labelClass}>
+                State *
+              </label>
               <input
+                id="prop-state"
                 type="text"
                 name="state"
                 required
@@ -330,7 +507,7 @@ export const AddPropertyPage: React.FC = () => {
                   value={formData.latitude}
                   onChange={handleChange}
                   placeholder="e.g. 18.5204"
-                  className={inputClass}
+                  className={`${inputClass} font-mono text-mono-sm tabular-nums`}
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -342,7 +519,7 @@ export const AddPropertyPage: React.FC = () => {
                   value={formData.longitude}
                   onChange={handleChange}
                   placeholder="e.g. 73.8567"
-                  className={inputClass}
+                  className={`${inputClass} font-mono text-mono-sm tabular-nums`}
                 />
               </div>
             </div>
@@ -356,14 +533,14 @@ export const AddPropertyPage: React.FC = () => {
                   Parcel Boundary Polygon ({boundaryPoints.length} corners)
                 </h3>
                 <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Click corners directly on the map below, or enter/paste boundary coordinates manually (min 3 points).
+                  Click parcel corners directly on the satellite map, or enter/paste boundary coordinates (min 3 points) to auto-calculate area.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => setShowPasteBox(!showPasteBox)}
-                  className="px-3 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
+                  className="px-3 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-mint-emerald transition"
                 >
                   {showPasteBox ? 'Hide Paste' : 'Paste Coordinates'}
                 </button>
@@ -378,7 +555,7 @@ export const AddPropertyPage: React.FC = () => {
                 <button
                   type="button"
                   disabled={boundaryPoints.length === 0}
-                  onClick={() => setBoundaryPoints([])}
+                  onClick={handleClearBoundary}
                   className="px-3 py-1 rounded-full bg-soft-coral/60 dark:bg-soft-coral/15 border border-on-soft-coral/30 font-label text-label-sm text-on-soft-coral dark:text-soft-coral disabled:opacity-40"
                 >
                   Clear Boundary
@@ -414,7 +591,7 @@ export const AddPropertyPage: React.FC = () => {
               points={boundaryPoints}
               center={mapCenter}
               onAddPoint={(pt) => setBoundaryPoints((prev) => [...prev, pt])}
-              height="320px"
+              height="360px"
             />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm items-end">
@@ -426,7 +603,7 @@ export const AddPropertyPage: React.FC = () => {
                   value={cornerLat}
                   onChange={(e) => setCornerLat(e.target.value)}
                   placeholder="18.5204"
-                  className={inputClass}
+                  className={`${inputClass} font-mono text-mono-sm tabular-nums`}
                 />
               </div>
               <div className="flex flex-col gap-1">
@@ -437,7 +614,7 @@ export const AddPropertyPage: React.FC = () => {
                   value={cornerLng}
                   onChange={(e) => setCornerLng(e.target.value)}
                   placeholder="73.8567"
-                  className={inputClass}
+                  className={`${inputClass} font-mono text-mono-sm tabular-nums`}
                 />
               </div>
               <button
@@ -456,12 +633,18 @@ export const AddPropertyPage: React.FC = () => {
                     key={`${pt[0]}-${pt[1]}-${idx}`}
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface border border-mint-emerald/30 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface"
                   >
-                    #{idx + 1}: {pt[0]}, {pt[1]}
+                    <span className="w-4 h-4 rounded-full bg-mint-emerald text-on-mint-emerald text-[10px] font-bold inline-flex items-center justify-center">
+                      {idx + 1}
+                    </span>
+                    <span>
+                      {pt[0]}, {pt[1]}
+                    </span>
                     <button
                       type="button"
                       onClick={() =>
                         setBoundaryPoints((prev) => prev.filter((_, i) => i !== idx))
                       }
+                      aria-label={`Remove corner ${idx + 1}`}
                       className="text-on-soft-coral dark:text-soft-coral font-bold ml-1"
                     >
                       &times;

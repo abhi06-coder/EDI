@@ -228,7 +228,7 @@ export const ReviewApplicationPage: React.FC = () => {
             </div>
 
             {app.property && (
-              <PropertyMap properties={[app.property]} height="220px" zoom={13} />
+              <PropertyMap properties={[app.property]} height="240px" zoom={16} />
             )}
 
             <div className="rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-3 flex flex-col gap-1">

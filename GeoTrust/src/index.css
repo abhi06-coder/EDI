@@ -50,8 +50,13 @@
   font-family: 'Ubuntu', sans-serif;
 }
 
-html.dark .leaflet-tile-pane {
-  filter: brightness(0.86) contrast(1.06) saturate(0.88);
+/* Keep satellite imagery crisp & bright in both Light and Dark themes */
+html.dark .map-street-mode .leaflet-tile-pane {
+  filter: brightness(0.9) contrast(1.06);
+}
+
+html.dark .map-satellite-mode .leaflet-tile-pane {
+  filter: none;
 }
 
 html.dark .leaflet-control-attribution {
@@ -61,4 +66,10 @@ html.dark .leaflet-control-attribution {
 
 html.dark .leaflet-control-attribution a {
   color: #34D399 !important;
+}
+
+/* High-contrast numbered corner handle markers for boundary picking */
+.geotrust-corner-handle {
+  background: transparent;
+  border: none;
 }

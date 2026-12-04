@@ -146,7 +146,7 @@ export const DashboardPage: React.FC = () => {
               </h2>
             </div>
             <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              OpenStreetMap
+              Satellite • WGS84
             </span>
           </header>
 

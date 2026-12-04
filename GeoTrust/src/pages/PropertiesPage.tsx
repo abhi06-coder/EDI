@@ -134,7 +134,7 @@ export const PropertiesPage: React.FC = () => {
               </span>
             ) : (
               <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                OpenStreetMap WGS84
+                Satellite • WGS84
               </span>
             )}
           </div>
@@ -154,7 +154,7 @@ export const PropertiesPage: React.FC = () => {
             Parcels Directory ({filteredProperties.length})
           </h2>
           <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            OpenStreetMap WGS84
+            Satellite &amp; OSM WGS84
           </span>
         </header>
 
