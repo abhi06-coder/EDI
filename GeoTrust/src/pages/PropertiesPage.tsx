@@ -11,6 +11,12 @@ export const PropertiesPage: React.FC = () => {
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
+  const [deletionModalProp, setDeletionModalProp] = useState<Property | null>(null);
+  const [deletionReason, setDeletionReason] = useState('');
+  const [deletionSubmitting, setDeletionSubmitting] = useState(false);
+  const [deletionError, setDeletionError] = useState<string | null>(null);
+  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+
   useEffect(() => {
     fetchProperties();
   }, []);
@@ -31,14 +37,51 @@ export const PropertiesPage: React.FC = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm('Are you sure you want to delete this property record?')) return;
+  const openDeletionModal = (prop: Property) => {
+    setDeletionModalProp(prop);
+    setDeletionReason('');
+    setDeletionError(null);
+  };
+
+  const closeDeletionModal = () => {
+    if (deletionSubmitting) return;
+    setDeletionModalProp(null);
+    setDeletionReason('');
+    setDeletionError(null);
+  };
+
+  const handleSubmitDeletionRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deletionModalProp) return;
+
+    const trimmed = deletionReason.trim();
+    if (trimmed.length < 10) {
+      setDeletionError('Please provide a clear deletion reason of at least 10 characters.');
+      return;
+    }
+
+    setDeletionSubmitting(true);
+    setDeletionError(null);
     try {
-      await propertyService.deleteProperty(id);
-      setProperties((prev) => prev.filter((p) => p.id !== id));
-      if (selectedProperty?.id === id) setSelectedProperty(null);
+      const res = await propertyService.requestDeletion(deletionModalProp.id, trimmed);
+      if (res.success && res.data) {
+        setProperties((prev) =>
+          prev.map((p) => (p.id === deletionModalProp.id ? { ...p, ...res.data } : p))
+        );
+        setFeedbackMessage(
+          `Deletion request submitted for Survey ${deletionModalProp.surveyNumber}. A verification officer will review it shortly.`
+        );
+        setDeletionModalProp(null);
+        setDeletionReason('');
+      } else {
+        setDeletionError(res.message || 'Failed to submit deletion request.');
+      }
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to delete property');
+      setDeletionError(
+        err.response?.data?.message || 'Failed to submit deletion request.'
+      );
+    } finally {
+      setDeletionSubmitting(false);
     }
   };
 
@@ -107,6 +150,28 @@ export const PropertiesPage: React.FC = () => {
           </Link>
         </div>
       </header>
+
+      {feedbackMessage && (
+        <div
+          role="status"
+          className="rounded-xl bg-soft-sage/75 dark:bg-luminous-mint/15 border border-mint-emerald/40 px-gutter-md py-3 flex items-center justify-between gap-3 text-on-soft-sage dark:text-luminous-mint font-body text-body-sm"
+        >
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              check_circle
+            </span>
+            <span>{feedbackMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedbackMessage(null)}
+            aria-label="Dismiss message"
+            className="font-bold text-lg leading-none px-1"
+          >
+            &times;
+          </button>
+        </div>
+      )}
 
       {/* Top Hero Map Card */}
       {properties.length > 0 && (
@@ -221,62 +286,197 @@ export const PropertiesPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline dark:divide-dark-outline">
-                {filteredProperties.map((prop) => (
-                  <tr
-                    key={prop.id}
-                    className="hover:bg-light-surface/70 dark:hover:bg-dark-surface/50 transition-colors"
-                  >
-                    <td className="py-4 px-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">
-                      {prop.surveyNumber}
-                    </td>
-                    <td className="py-4 px-gutter-md whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center px-3 py-1 rounded-full font-label text-label-sm ${getTypeBadgeClass(
-                          prop.propertyType
-                        )}`}
-                      >
-                        {prop.propertyType}
-                      </span>
-                    </td>
-                    <td className="py-4 px-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">
-                      {prop.area} {prop.areaUnit}
-                    </td>
-                    <td className="py-4 px-gutter-md font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
-                      {prop.district}, {prop.state}
-                    </td>
-                    <td className="py-4 px-gutter-md font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums whitespace-nowrap">
-                      {prop.latitude && prop.longitude
-                        ? `${Number(prop.latitude).toFixed(4)}, ${Number(prop.longitude).toFixed(4)}`
-                        : 'Not Set'}
-                    </td>
-                    <td className="py-4 px-gutter-md">
-                      <div className="flex items-center justify-end gap-2">
-                        <Link
-                          to={`/applications?propertyId=${prop.id}`}
-                          className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-sm transition-transform duration-state-change hover:-translate-y-0.5"
-                        >
-                          Verify
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(prop.id)}
-                          aria-label={`Delete parcel ${prop.surveyNumber}`}
-                          title="Delete property"
-                          className="w-8 h-8 rounded-full inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-on-soft-coral dark:hover:text-soft-coral hover:bg-soft-coral/40 dark:hover:bg-soft-coral/15 transition-colors"
-                        >
-                          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                            delete
+                {filteredProperties.map((prop) => {
+                  const isDeletionPending = prop.deletionStatus === 'PENDING';
+                  const isDeletionRejected = prop.deletionStatus === 'REJECTED';
+
+                  return (
+                    <tr
+                      key={prop.id}
+                      className="hover:bg-light-surface/70 dark:hover:bg-dark-surface/50 transition-colors"
+                    >
+                      <td className="py-4 px-gutter-md">
+                        <div className="flex flex-col gap-1">
+                          <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">
+                            {prop.surveyNumber}
                           </span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          {isDeletionPending && (
+                            <span
+                              title={prop.deletionReason || 'Awaiting verification officer review'}
+                              className="inline-flex w-fit items-center gap-1 px-2.5 py-0.5 rounded-full bg-warm-sand text-on-warm-sand dark:bg-warm-gold/15 dark:text-warm-gold font-label text-[11px] font-medium whitespace-nowrap"
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B]" aria-hidden="true" />
+                              Deletion Pending Officer Review
+                            </span>
+                          )}
+                          {isDeletionRejected && (
+                            <span
+                              title={
+                                prop.deletionOfficerRemarks
+                                  ? `Officer Remarks: ${prop.deletionOfficerRemarks}`
+                                  : 'Deletion request rejected by officer'
+                              }
+                              className="inline-flex w-fit items-center gap-1 px-2.5 py-0.5 rounded-full bg-soft-coral/70 dark:bg-soft-coral/15 text-on-soft-coral dark:text-soft-coral font-label text-[11px]"
+                            >
+                              Deletion Rejected
+                              {prop.deletionOfficerRemarks
+                                ? `: ${prop.deletionOfficerRemarks}`
+                                : ''}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-4 px-gutter-md whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center px-3 py-1 rounded-full font-label text-label-sm ${getTypeBadgeClass(
+                            prop.propertyType
+                          )}`}
+                        >
+                          {prop.propertyType}
+                        </span>
+                      </td>
+                      <td className="py-4 px-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">
+                        {prop.area} {prop.areaUnit}
+                      </td>
+                      <td className="py-4 px-gutter-md font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                        {prop.village ? `${prop.village}, ` : ''}
+                        {prop.district}, {prop.state}
+                      </td>
+                      <td className="py-4 px-gutter-md font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums whitespace-nowrap">
+                        {prop.latitude && prop.longitude
+                          ? `${Number(prop.latitude).toFixed(4)}, ${Number(prop.longitude).toFixed(4)}`
+                          : 'Not Set'}
+                      </td>
+                      <td className="py-4 px-gutter-md">
+                        <div className="flex items-center justify-end gap-2">
+                          <Link
+                            to={`/applications?propertyId=${prop.id}`}
+                            className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-sm transition-transform duration-state-change hover:-translate-y-0.5"
+                          >
+                            Verify
+                          </Link>
+
+                          <button
+                            type="button"
+                            disabled={isDeletionPending}
+                            onClick={() => openDeletionModal(prop)}
+                            title={
+                              isDeletionPending
+                                ? 'Deletion request already pending officer review'
+                                : 'Submit parcel deletion request for officer approval'
+                            }
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-on-soft-coral/35 bg-soft-coral/35 dark:bg-soft-coral/15 text-on-soft-coral dark:text-soft-coral font-label text-label-sm hover:bg-soft-coral/65 dark:hover:bg-soft-coral/25 disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                          >
+                            <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                              delete_outline
+                            </span>
+                            <span>
+                              {isDeletionPending ? 'Pending Review' : 'Request Deletion'}
+                            </span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </section>
+
+      {/* Citizen Deletion Request Modal */}
+      {deletionModalProp && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="deletion-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-forest-slate/65 backdrop-blur-sm"
+          onClick={closeDeletionModal}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-2xl p-gutter-lg flex flex-col gap-gutter-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <header className="flex items-start justify-between gap-3">
+              <div className="flex flex-col gap-1">
+                <h3
+                  id="deletion-modal-title"
+                  className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface"
+                >
+                  Request Parcel Deletion
+                </h3>
+                <p className="font-mono text-mono-sm text-deep-emerald dark:text-luminous-mint">
+                  Survey No. {deletionModalProp.surveyNumber} •{' '}
+                  {deletionModalProp.village ? `${deletionModalProp.village}, ` : ''}
+                  {deletionModalProp.district}, {deletionModalProp.state}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeDeletionModal}
+                aria-label="Close modal"
+                className="w-8 h-8 rounded-full inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface dark:hover:bg-dark-surface"
+              >
+                &times;
+              </button>
+            </header>
+
+            <div className="rounded-lg bg-warm-sand/60 dark:bg-warm-gold/10 border border-[#F59E0B]/40 p-3 font-body text-body-sm text-on-warm-sand dark:text-warm-gold">
+              To maintain land registry integrity, parcel removal requires Verification Officer approval. Once approved, the parcel record and its GIS boundary will be permanently deleted.
+            </div>
+
+            {deletionError && (
+              <div className="rounded-lg bg-soft-coral dark:bg-soft-coral/20 border border-on-soft-coral/35 p-3 font-body text-body-sm text-on-soft-coral dark:text-soft-coral">
+                {deletionError}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmitDeletionRequest} className="flex flex-col gap-gutter-md">
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="deletion-reason-input"
+                    className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                  >
+                    Reason for Deletion *
+                  </label>
+                  <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                    {deletionReason.trim().length}/10 min characters
+                  </span>
+                </div>
+                <textarea
+                  id="deletion-reason-input"
+                  rows={4}
+                  required
+                  value={deletionReason}
+                  onChange={(e) => setDeletionReason(e.target.value)}
+                  placeholder="e.g. Duplicate entry / Incorrect survey sub-division / Wrong boundary coordinates submitted"
+                  className="w-full px-gutter-md py-2.5 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-mint-emerald focus:border-mint-emerald"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-light-outline dark:border-dark-outline">
+                <button
+                  type="button"
+                  disabled={deletionSubmitting}
+                  onClick={closeDeletionModal}
+                  className="px-gutter-md py-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-mint-emerald transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={deletionSubmitting || deletionReason.trim().length < 10}
+                  className="px-gutter-lg py-2 rounded-full bg-[#EF4444] text-white font-label text-label-sm shadow-sm hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                >
+                  {deletionSubmitting ? 'Submitting Request...' : 'Submit Deletion Request'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

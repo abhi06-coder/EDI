@@ -52,9 +52,51 @@ export interface Property {
   latitude?: number | null;
   longitude?: number | null;
   boundary?: [number, number][] | null;
+  deletionRequested?: boolean;
+  deletionStatus?: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
+  deletionReason?: string | null;
+  deletionOfficerRemarks?: string | null;
+  deletionRequestedAt?: string | null;
+  deletionReviewedAt?: string | null;
+  owner?: {
+    id: string;
+    fullName: string;
+    email: string;
+  } | null;
+  createdBy?: {
+    id: string;
+    fullName: string;
+    email: string;
+  } | null;
   createdAt: string;
   updatedAt: string;
   documents?: DocumentItem[];
+}
+
+export interface NearbyBoundary {
+  id: string;
+  surveyNumber: string;
+  village?: string | null;
+  district: string;
+  status: string;
+  boundary: [number, number][];
+}
+
+export interface BoundaryOverlapConflict {
+  propertyId: string;
+  surveyNumber: string;
+  village?: string | null;
+  district: string;
+  overlapAreaSqMeters: number;
+  overlapAreaGuntha: number;
+  overlapPolygon: [number, number][];
+  overlapPolygons?: [number, number][][];
+  conflictingCornerIndices?: number[];
+}
+
+export interface BoundaryOverlapResult {
+  hasOverlap: boolean;
+  conflicts: BoundaryOverlapConflict[];
 }
 
 export interface DocumentItem {

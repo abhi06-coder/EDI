@@ -5,17 +5,26 @@ import {
   Marker,
   Popup,
   Polygon,
+  Tooltip,
   CircleMarker,
   useMap,
   useMapEvents,
 } from 'react-leaflet';
 import L from 'leaflet';
-import { Property } from '../../types';
+import {
+  BoundaryOverlapConflict,
+  NearbyBoundary,
+  Property,
+} from '../../types';
 import {
   calculateGeodesicAreaSqMeters,
   formatAreaNumber,
   fromSqMeters,
 } from '../../utils/geoArea';
+import {
+  collectConflictingCornerIndices,
+  detectClientBoundaryOverlaps,
+} from '../../utils/spatialOverlap';
 
 export type MapLayerMode = 'satellite' | 'street';
 
@@ -36,20 +45,43 @@ const customMarkerIcon = new L.Icon({
   shadowSize: [41, 41],
 });
 
-const createCornerHandleIcon = (index: number) =>
+const CORNER_BADGE_NORMAL_STYLE =
+  'width:28px;height:28px;border-radius:9999px;background:#10B981;color:#041F24;border:2.5px solid #FFFFFF;box-shadow:0 0 0 3px rgba(16,185,129,0.42),0 3px 10px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;font-family:\'Space Mono\',monospace;font-size:12px;font-weight:700;line-height:1;cursor:grab;';
+const CORNER_BADGE_CONFLICT_STYLE =
+  'width:28px;height:28px;border-radius:9999px;background:#EF4444;color:#FFFFFF;border:2.5px solid #FFFFFF;box-shadow:0 0 0 4px rgba(239,68,68,0.48),0 3px 12px rgba(239,68,68,0.55);display:flex;align-items:center;justify-content:center;font-family:\'Space Mono\',monospace;font-size:12px;font-weight:700;line-height:1;cursor:grab;';
+
+const createCornerHandleIcon = (index: number, isConflict: boolean) =>
   L.divIcon({
     className: 'geotrust-corner-handle',
-    html: `<div style="width:28px;height:28px;border-radius:9999px;background:#10B981;color:#041F24;border:2.5px solid #FFFFFF;box-shadow:0 0 0 3px rgba(16,185,129,0.42),0 3px 10px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;font-family:'Space Mono',monospace;font-size:12px;font-weight:700;line-height:1;cursor:grab;">${index + 1}</div>`,
+    html: `<div class="geotrust-corner-badge" style="${
+      isConflict ? CORNER_BADGE_CONFLICT_STYLE : CORNER_BADGE_NORMAL_STYLE
+    }">${index + 1}</div>`,
     iconSize: [28, 28],
     iconAnchor: [14, 14],
     popupAnchor: [0, -16],
   });
 
-const BOUNDARY_POLYGON_STYLE = {
+const BOUNDARY_POLYGON_STYLE: L.PathOptions = {
   color: '#10B981',
   fillColor: 'rgba(16, 185, 129, 0.28)',
   fillOpacity: 0.28,
   weight: 3,
+};
+
+const RED_BOUNDARY_POLYGON_STYLE: L.PathOptions = {
+  color: '#EF4444',
+  fillColor: '#EF4444',
+  fillOpacity: 0.38,
+  weight: 3,
+};
+
+const INTERSECTION_SLICE_STYLE: L.PathOptions = {
+  color: '#DC2626',
+  fillColor: '#DC2626',
+  fillOpacity: 0.55,
+  weight: 2.5,
+  interactive: false,
+  bubblingMouseEvents: true,
 };
 
 const MapLayerToggle: React.FC<{
@@ -61,6 +93,7 @@ const MapLayerToggle: React.FC<{
   <div
     className="absolute top-3 right-3 z-[1000] flex items-center gap-1.5"
     onClick={(e) => e.stopPropagation()}
+    onMouseDown={(e) => e.stopPropagation()}
   >
     {mode === 'satellite' && (
       <button
@@ -118,6 +151,30 @@ const MapLayerToggle: React.FC<{
       </button>
     </div>
   </div>
+);
+
+const FullscreenToggleButton: React.FC<{
+  isFullscreen: boolean;
+  onToggle: () => void;
+}> = ({ isFullscreen, onToggle }) => (
+  <button
+    type="button"
+    onClick={(e) => {
+      e.stopPropagation();
+      onToggle();
+    }}
+    onMouseDown={(e) => e.stopPropagation()}
+    aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+    className="absolute bottom-6 right-3 z-[1000] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface font-label text-xs shadow-md hover:border-mint-emerald dark:hover:border-luminous-mint transition"
+  >
+    <span
+      className="material-symbols-outlined text-sm text-mint-emerald dark:text-luminous-mint"
+      aria-hidden="true"
+    >
+      {isFullscreen ? 'close_fullscreen' : 'open_in_full'}
+    </span>
+    <span>{isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
+  </button>
 );
 
 const MapTileLayers: React.FC<{ mode: MapLayerMode; showLabels: boolean }> = ({
@@ -187,6 +244,20 @@ const MapUpdater: React.FC<{ center: [number, number]; zoom: number }> = ({
   return null;
 };
 
+const MapSizeInvalidator: React.FC<{ isFullscreen: boolean }> = ({ isFullscreen }) => {
+  const map = useMap();
+
+  useEffect(() => {
+    map.invalidateSize();
+    const timer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [isFullscreen, map]);
+
+  return null;
+};
+
 export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
   properties,
   height = '400px',
@@ -196,6 +267,26 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
 }) => {
   const [layerMode, setLayerMode] = useState<MapLayerMode>('satellite');
   const [showLabels, setShowLabels] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
+
+  useEffect(() => {
+    if (!isFullscreen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isFullscreen]);
 
   const validProperties = properties.filter(
     (p) =>
@@ -217,10 +308,21 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
     }
   }
 
+  const activeParcel =
+    selectedProperty && validProperties.some((p) => p.id === selectedProperty.id)
+      ? selectedProperty
+      : validProperties.length === 1
+      ? validProperties[0]
+      : null;
+
   return (
     <div
-      style={{ height }}
-      className={`relative w-full rounded-md overflow-hidden border border-light-outline dark:border-dark-outline bg-soft-sage/40 dark:bg-dark-surface shadow-inner ${
+      style={isFullscreen ? { height: '100vh', width: '100vw' } : { height }}
+      className={`${
+        isFullscreen
+          ? 'fixed inset-0 z-[9999] w-screen h-screen rounded-none border-0'
+          : 'relative w-full rounded-md border border-light-outline dark:border-dark-outline shadow-inner'
+      } overflow-hidden bg-soft-sage/40 dark:bg-dark-surface ${
         layerMode === 'satellite' ? 'map-satellite-mode' : 'map-street-mode'
       }`}
     >
@@ -231,12 +333,50 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
         onToggleLabels={() => setShowLabels((prev) => !prev)}
       />
 
+      {/* Fullscreen Floating Top-Left HUD Pill */}
+      {isFullscreen && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          className="absolute top-14 left-3 sm:top-3 sm:left-14 z-[1000] flex flex-wrap items-center gap-2.5 px-3.5 py-2 rounded-full bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline shadow-lg max-w-[calc(100vw-1.5rem)]"
+        >
+          <span className="inline-flex items-center gap-1.5 font-mono text-xs text-light-on-surface dark:text-dark-on-surface tabular-nums">
+            <span
+              className="w-2 h-2 rounded-full bg-mint-emerald dark:bg-luminous-mint"
+              aria-hidden="true"
+            />
+            <span>
+              {validProperties.length}{' '}
+              {validProperties.length === 1 ? 'Parcel' : 'Parcels'} Mapped
+              {activeParcel ? ` • Survey ${activeParcel.surveyNumber}` : ''}
+            </span>
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setIsFullscreen(false)}
+            className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-xs font-semibold shadow-sm hover:opacity-95 transition"
+          >
+            <span className="material-symbols-outlined text-sm" aria-hidden="true">
+              check
+            </span>
+            <span>Done / Exit Fullscreen</span>
+          </button>
+        </div>
+      )}
+
+      <FullscreenToggleButton
+        isFullscreen={isFullscreen}
+        onToggle={() => setIsFullscreen((prev) => !prev)}
+      />
+
       <MapContainer
         center={defaultCenter}
         zoom={zoom}
         scrollWheelZoom={true}
         style={{ height: '100%', width: '100%' }}
       >
+        <MapSizeInvalidator isFullscreen={isFullscreen} />
         <MapUpdater center={defaultCenter} zoom={zoom} />
         <MapTileLayers mode={layerMode} showLabels={showLabels} />
 
@@ -266,6 +406,11 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
             </div>
           );
 
+          const handleSelectParcel = () => {
+            setSelectedProperty(prop);
+            onMarkerClick?.(prop);
+          };
+
           return (
             <React.Fragment key={prop.id}>
               {boundaryPts.length >= 3 && (
@@ -274,7 +419,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
                     positions={boundaryPts}
                     pathOptions={BOUNDARY_POLYGON_STYLE}
                     eventHandlers={{
-                      click: () => onMarkerClick && onMarkerClick(prop),
+                      click: handleSelectParcel,
                     }}
                   >
                     <Popup>{popupContent}</Popup>
@@ -300,7 +445,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
                   position={[Number(prop.latitude), Number(prop.longitude)]}
                   icon={customMarkerIcon}
                   eventHandlers={{
-                    click: () => onMarkerClick && onMarkerClick(prop),
+                    click: handleSelectParcel,
                   }}
                 >
                   <Popup>{popupContent}</Popup>
@@ -319,6 +464,8 @@ interface BoundaryPickerMapProps {
   onAddPoint: (pt: [number, number]) => void;
   onUpdatePoint?: (index: number, point: { lat: number; lng: number }) => void;
   onUndoPoint?: () => void;
+  nearbyParcels?: NearbyBoundary[];
+  overlapConflicts?: BoundaryOverlapConflict[];
   center?: [number, number];
   height?: string;
 }
@@ -326,8 +473,9 @@ interface BoundaryPickerMapProps {
 const MapClickHandler: React.FC<{
   onAddPoint: (pt: [number, number]) => void;
   isDraggingMarkerRef: React.MutableRefObject<boolean>;
+  hasDraggedRef: React.MutableRefObject<boolean>;
   lastDragEndAtRef: React.MutableRefObject<number>;
-}> = ({ onAddPoint, isDraggingMarkerRef, lastDragEndAtRef }) => {
+}> = ({ onAddPoint, isDraggingMarkerRef, hasDraggedRef, lastDragEndAtRef }) => {
   const onAddPointRef = useRef(onAddPoint);
   onAddPointRef.current = onAddPoint;
 
@@ -337,10 +485,14 @@ const MapClickHandler: React.FC<{
       if (Date.now() - lastDragEndAtRef.current < 200) return;
       const target = e.originalEvent?.target as HTMLElement | null;
       if (target?.closest('.geotrust-corner-handle')) return;
+      hasDraggedRef.current = true;
       onAddPointRef.current([
         Number(e.latlng.lat.toFixed(6)),
         Number(e.latlng.lng.toFixed(6)),
       ]);
+    },
+    dragend() {
+      hasDraggedRef.current = true;
     },
   });
   return null;
@@ -348,10 +500,13 @@ const MapClickHandler: React.FC<{
 
 const BoundaryCenterUpdater: React.FC<{
   center?: [number, number];
+  fallbackParcelCenter?: [number, number];
+  pointsCount: number;
   hasDraggedRef: React.MutableRefObject<boolean>;
-}> = ({ center, hasDraggedRef }) => {
+}> = ({ center, fallbackParcelCenter, pointsCount, hasDraggedRef }) => {
   const map = useMap();
   const prevCenterRef = useRef<[number, number] | undefined>(center);
+  const centeredOnFallbackRef = useRef(false);
 
   useEffect(() => {
     if (!center) return;
@@ -362,25 +517,34 @@ const BoundaryCenterUpdater: React.FC<{
     map.setView(center, map.getZoom());
   }, [center?.[0], center?.[1], map, hasDraggedRef]);
 
-  return null;
-};
-
-const MapSizeInvalidator: React.FC<{ isFullscreen: boolean }> = ({ isFullscreen }) => {
-  const map = useMap();
-
   useEffect(() => {
-    map.invalidateSize();
-    const timer = window.setTimeout(() => {
-      map.invalidateSize();
-    }, 60);
-    return () => window.clearTimeout(timer);
-  }, [isFullscreen, map]);
+    if (
+      center ||
+      pointsCount > 0 ||
+      hasDraggedRef.current ||
+      centeredOnFallbackRef.current ||
+      !fallbackParcelCenter
+    ) {
+      return;
+    }
+    centeredOnFallbackRef.current = true;
+    map.setView(fallbackParcelCenter, 17);
+  }, [
+    center,
+    pointsCount,
+    fallbackParcelCenter?.[0],
+    fallbackParcelCenter?.[1],
+    map,
+    hasDraggedRef,
+  ]);
 
   return null;
 };
 
 const BoundaryLayers: React.FC<{
   points: [number, number][];
+  nearbyParcels: NearbyBoundary[];
+  overlapConflicts: BoundaryOverlapConflict[];
   onUpdatePointRef: React.MutableRefObject<
     ((index: number, point: { lat: number; lng: number }) => void) | undefined
   >;
@@ -388,18 +552,57 @@ const BoundaryLayers: React.FC<{
   hasDraggedRef: React.MutableRefObject<boolean>;
   lastDragEndAtRef: React.MutableRefObject<number>;
   hudTextRef: React.RefObject<HTMLSpanElement>;
+  hudDotRef: React.RefObject<HTMLSpanElement>;
+  hudOverlapBadgeRef: React.RefObject<HTMLSpanElement>;
 }> = ({
   points,
+  nearbyParcels,
+  overlapConflicts,
   onUpdatePointRef,
   isDraggingMarkerRef,
   hasDraggedRef,
   lastDragEndAtRef,
   hudTextRef,
+  hudDotRef,
+  hudOverlapBadgeRef,
 }) => {
   const map = useMap();
   const markersRef = useRef<L.Marker[]>([]);
   const polygonRef = useRef<L.Polygon | null>(null);
   const polylineRef = useRef<L.Polyline | null>(null);
+  const conflictGroupRef = useRef<L.LayerGroup | null>(null);
+  const nearbyParcelsRef = useRef(nearbyParcels);
+  nearbyParcelsRef.current = nearbyParcels;
+
+  useEffect(() => {
+    const group = L.layerGroup().addTo(map);
+    conflictGroupRef.current = group;
+    return () => {
+      group.remove();
+      conflictGroupRef.current = null;
+    };
+  }, [map]);
+
+  const renderConflictSlices = (conflicts: BoundaryOverlapConflict[]) => {
+    const group = conflictGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+
+    for (const conflict of conflicts) {
+      const rings =
+        conflict.overlapPolygons && conflict.overlapPolygons.length > 0
+          ? conflict.overlapPolygons
+          : conflict.overlapPolygon && conflict.overlapPolygon.length >= 3
+          ? [conflict.overlapPolygon]
+          : [];
+
+      for (const ring of rings) {
+        if (ring.length >= 3) {
+          L.polygon(ring, INTERSECTION_SLICE_STYLE).addTo(group);
+        }
+      }
+    }
+  };
 
   useEffect(() => {
     if (isDraggingMarkerRef.current) return;
@@ -416,25 +619,41 @@ const BoundaryLayers: React.FC<{
       polylineRef.current = null;
     }
 
+    const clientConflicts = detectClientBoundaryOverlaps(points, nearbyParcels);
+    const effectiveConflicts =
+      overlapConflicts.length > 0 ? overlapConflicts : clientConflicts;
+    const hasConflict = effectiveConflicts.length > 0;
+    const conflictingCorners = collectConflictingCornerIndices(effectiveConflicts);
+
+    renderConflictSlices(effectiveConflicts);
+
     if (points.length >= 3) {
-      polygonRef.current = L.polygon(points, BOUNDARY_POLYGON_STYLE).addTo(map);
+      polygonRef.current = L.polygon(
+        points,
+        hasConflict ? RED_BOUNDARY_POLYGON_STYLE : BOUNDARY_POLYGON_STYLE
+      ).addTo(map);
     } else if (points.length === 2) {
       polylineRef.current = L.polyline(points, {
-        color: '#10B981',
+        color: hasConflict ? '#EF4444' : '#10B981',
         weight: 3,
         dashArray: '6, 6',
       }).addTo(map);
     }
 
     const createdMarkers = points.map((pt, idx) => {
+      const isCornerConflicting = conflictingCorners.has(idx);
       const marker = L.marker(pt, {
         draggable: true,
-        icon: createCornerHandleIcon(idx),
-        zIndexOffset: 500,
+        icon: createCornerHandleIcon(idx, isCornerConflicting),
+        zIndexOffset: isCornerConflicting ? 650 : 500,
       }).addTo(map);
 
       marker.bindPopup(
-        `<span class="font-mono text-xs">Corner #${idx + 1}: ${pt[0]}, ${pt[1]}<br/><span class="text-[11px] text-gray-500">Drag handle to adjust</span></span>`
+        `<span class="font-mono text-xs">Corner #${idx + 1}: ${pt[0]}, ${pt[1]}<br/><span class="text-[11px] text-gray-500">${
+          isCornerConflicting
+            ? 'Inside or within 1m of an existing registered parcel!'
+            : 'Drag handle to adjust'
+        }</span></span>`
       );
 
       marker.on('click', (e) => {
@@ -453,19 +672,70 @@ const BoundaryLayers: React.FC<{
 
       marker.on('drag', () => {
         const liveLatLngs = markersRef.current.map((m) => m.getLatLng());
+        const livePts: [number, number][] = liveLatLngs.map((ll) => [
+          Number(ll.lat.toFixed(6)),
+          Number(ll.lng.toFixed(6)),
+        ]);
+
+        const liveConflicts = detectClientBoundaryOverlaps(
+          livePts,
+          nearbyParcelsRef.current
+        );
+        const liveHasConflict = liveConflicts.length > 0;
+        const liveConflictingCorners =
+          collectConflictingCornerIndices(liveConflicts);
+
+        // Update corner handle colors in-place so the DOM element never detaches mid-drag
+        markersRef.current.forEach((m, mIdx) => {
+          const badge = m.getElement()?.querySelector('.geotrust-corner-badge') as
+            | HTMLElement
+            | null;
+          if (badge) {
+            badge.style.cssText = liveConflictingCorners.has(mIdx)
+              ? CORNER_BADGE_CONFLICT_STYLE
+              : CORNER_BADGE_NORMAL_STYLE;
+          }
+        });
+
         if (polygonRef.current && liveLatLngs.length >= 3) {
           polygonRef.current.setLatLngs(liveLatLngs);
+          polygonRef.current.setStyle(
+            liveHasConflict ? RED_BOUNDARY_POLYGON_STYLE : BOUNDARY_POLYGON_STYLE
+          );
         } else if (polylineRef.current && liveLatLngs.length === 2) {
           polylineRef.current.setLatLngs(liveLatLngs);
+          polylineRef.current.setStyle({
+            color: liveHasConflict ? '#EF4444' : '#10B981',
+            weight: 3,
+            dashArray: '6, 6',
+          });
         }
 
-        if (hudTextRef.current && liveLatLngs.length >= 3) {
-          const livePts: [number, number][] = liveLatLngs.map((ll) => [ll.lat, ll.lng]);
+        renderConflictSlices(liveConflicts);
+
+        if (hudTextRef.current && livePts.length >= 3) {
           const sqM = calculateGeodesicAreaSqMeters(livePts);
           hudTextRef.current.textContent = `${livePts.length} corners • ${formatAreaNumber(
             fromSqMeters(sqM, 'ACRES'),
             'ACRES'
           )} Acres / ${formatAreaNumber(fromSqMeters(sqM, 'GUNTHA'), 'GUNTHA')} Guntha`;
+        }
+
+        if (hudDotRef.current) {
+          hudDotRef.current.style.backgroundColor = liveHasConflict
+            ? '#EF4444'
+            : '#10B981';
+        }
+
+        if (hudOverlapBadgeRef.current) {
+          if (liveHasConflict) {
+            hudOverlapBadgeRef.current.style.display = 'inline-flex';
+            hudOverlapBadgeRef.current.textContent = `⚠ Overlap: ${liveConflicts
+              .map((c) => c.surveyNumber)
+              .join(', ')}`;
+          } else {
+            hudOverlapBadgeRef.current.style.display = 'none';
+          }
         }
       });
 
@@ -500,12 +770,16 @@ const BoundaryLayers: React.FC<{
     };
   }, [
     points,
+    nearbyParcels,
+    overlapConflicts,
     map,
     onUpdatePointRef,
     isDraggingMarkerRef,
     hasDraggedRef,
     lastDragEndAtRef,
     hudTextRef,
+    hudDotRef,
+    hudOverlapBadgeRef,
   ]);
 
   return null;
@@ -516,6 +790,8 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
   onAddPoint,
   onUpdatePoint,
   onUndoPoint,
+  nearbyParcels = [],
+  overlapConflicts = [],
   center,
   height = '340px',
 }) => {
@@ -527,6 +803,8 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
   const hasDraggedRef = useRef(false);
   const lastDragEndAtRef = useRef(0);
   const hudTextRef = useRef<HTMLSpanElement>(null);
+  const hudDotRef = useRef<HTMLSpanElement>(null);
+  const hudOverlapBadgeRef = useRef<HTMLSpanElement>(null);
   const onUpdatePointRef = useRef(onUpdatePoint);
   onUpdatePointRef.current = onUpdatePoint;
 
@@ -562,8 +840,14 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
       : ' • Click map to place corners'
   }`;
 
+  const fallbackParcelCenter: [number, number] | undefined = useMemo(() => {
+    const firstValid = nearbyParcels.find((p) => p.boundary.length >= 3);
+    return firstValid ? firstValid.boundary[0] : undefined;
+  }, [nearbyParcels]);
+
   const initialCenter: [number, number] =
-    center || (points.length > 0 ? points[0] : [18.5204, 73.8567]);
+    center ||
+    (points.length > 0 ? points[0] : fallbackParcelCenter || [18.5204, 73.8567]);
 
   return (
     <div
@@ -591,8 +875,31 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
           className="absolute top-14 left-3 sm:top-3 sm:left-14 z-[1000] flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-full bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline shadow-lg max-w-[calc(100vw-1.5rem)]"
         >
           <span className="inline-flex items-center gap-1.5 font-mono text-xs text-light-on-surface dark:text-dark-on-surface tabular-nums">
-            <span className="w-2 h-2 rounded-full bg-mint-emerald dark:bg-luminous-mint animate-pulse" aria-hidden="true" />
+            <span
+              ref={hudDotRef}
+              className={`w-2 h-2 rounded-full animate-pulse ${
+                overlapConflicts.length > 0
+                  ? 'bg-[#EF4444]'
+                  : 'bg-mint-emerald dark:bg-luminous-mint'
+              }`}
+              aria-hidden="true"
+            />
             <span ref={hudTextRef}>{hudSummaryText}</span>
+          </span>
+
+          <span
+            ref={hudOverlapBadgeRef}
+            style={{ display: overlapConflicts.length > 0 ? 'inline-flex' : 'none' }}
+            className="items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#EF4444]/15 border border-[#EF4444] font-label text-xs text-[#EF4444] font-semibold"
+          >
+            {overlapConflicts.length > 0 &&
+              `⚠ Encroachment: Survey ${overlapConflicts
+                .map((c) =>
+                  c.overlapAreaSqMeters > 0
+                    ? `${c.surveyNumber} (${c.overlapAreaGuntha}g)`
+                    : c.surveyNumber
+                )
+                .join(', ')}`}
           </span>
 
           {onUndoPoint && (
@@ -619,22 +926,10 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
         </div>
       )}
 
-      {/* Bottom-Right Fullscreen Toggle Pill (just above Leaflet attribution bar) */}
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          setIsFullscreen((prev) => !prev);
-        }}
-        onMouseDown={(e) => e.stopPropagation()}
-        aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-        className="absolute bottom-6 right-3 z-[1000] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface font-label text-xs shadow-md hover:border-mint-emerald dark:hover:border-luminous-mint transition"
-      >
-        <span className="material-symbols-outlined text-sm text-mint-emerald dark:text-luminous-mint" aria-hidden="true">
-          {isFullscreen ? 'close_fullscreen' : 'open_in_full'}
-        </span>
-        <span>{isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
-      </button>
+      <FullscreenToggleButton
+        isFullscreen={isFullscreen}
+        onToggle={() => setIsFullscreen((prev) => !prev)}
+      />
 
       <MapContainer
         center={initialCenter}
@@ -643,20 +938,57 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
         style={{ height: '100%', width: '100%' }}
       >
         <MapSizeInvalidator isFullscreen={isFullscreen} />
-        <BoundaryCenterUpdater center={center} hasDraggedRef={hasDraggedRef} />
+        <BoundaryCenterUpdater
+          center={center}
+          fallbackParcelCenter={fallbackParcelCenter}
+          pointsCount={points.length}
+          hasDraggedRef={hasDraggedRef}
+        />
         <MapTileLayers mode={layerMode} showLabels={showLabels} />
         <MapClickHandler
           onAddPoint={onAddPoint}
           isDraggingMarkerRef={isDraggingMarkerRef}
+          hasDraggedRef={hasDraggedRef}
           lastDragEndAtRef={lastDragEndAtRef}
         />
+
+        {/* Existing registered parcels displayed as amber/gold boundaries with survey labels */}
+        {nearbyParcels.map((parcel) =>
+          parcel.boundary.length >= 3 ? (
+            <Polygon
+              key={`nearby-${parcel.id}`}
+              positions={parcel.boundary}
+              bubblingMouseEvents={true}
+              pathOptions={{
+                color: '#F59E0B',
+                fillColor: 'rgba(245, 158, 11, 0.16)',
+                fillOpacity: 0.16,
+                weight: 2,
+                dashArray: '6, 5',
+              }}
+            >
+              <Tooltip
+                permanent
+                direction="center"
+                className="geotrust-parcel-label"
+              >
+                <span>Survey {parcel.surveyNumber}</span>
+              </Tooltip>
+            </Polygon>
+          ) : null
+        )}
+
         <BoundaryLayers
           points={points}
+          nearbyParcels={nearbyParcels}
+          overlapConflicts={overlapConflicts}
           onUpdatePointRef={onUpdatePointRef}
           isDraggingMarkerRef={isDraggingMarkerRef}
           hasDraggedRef={hasDraggedRef}
           lastDragEndAtRef={lastDragEndAtRef}
           hudTextRef={hudTextRef}
+          hudDotRef={hudDotRef}
+          hudOverlapBadgeRef={hudOverlapBadgeRef}
         />
       </MapContainer>
     </div>

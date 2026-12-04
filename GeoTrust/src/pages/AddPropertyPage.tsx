@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { propertyService } from '../services/propertyService';
 import { BoundaryPickerMap } from '../components/map/PropertyMap';
+import { BoundaryOverlapConflict, NearbyBoundary } from '../types';
 import {
   AreaUnit,
   calculateGeodesicAreaSqMeters,
@@ -10,6 +11,10 @@ import {
   fromSqMeters,
   toSqMeters,
 } from '../utils/geoArea';
+import {
+  collectConflictingCornerIndices,
+  detectClientBoundaryOverlaps,
+} from '../utils/spatialOverlap';
 
 export const AddPropertyPage: React.FC = () => {
   const navigate = useNavigate();
@@ -31,6 +36,11 @@ export const AddPropertyPage: React.FC = () => {
 
   const [boundaryPoints, setBoundaryPoints] = useState<[number, number][]>([]);
   const [isAreaManuallyOverridden, setIsAreaManuallyOverridden] = useState(false);
+  const [nearbyParcels, setNearbyParcels] = useState<NearbyBoundary[]>([]);
+  const [serverConflicts, setServerConflicts] = useState<BoundaryOverlapConflict[] | null>(null);
+  const [checkingOverlap, setCheckingOverlap] = useState(false);
+  const overlapReqIdRef = useRef(0);
+
   const [cornerLat, setCornerLat] = useState('');
   const [cornerLng, setCornerLng] = useState('');
   const [pasteInput, setPasteInput] = useState('');
@@ -38,6 +48,120 @@ export const AddPropertyPage: React.FC = () => {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Load existing registered parcel boundaries from both endpoints for full spatial coverage
+  useEffect(() => {
+    let active = true;
+    Promise.allSettled([
+      propertyService.getNearbyBoundaries(),
+      propertyService.getProperties(1, 200),
+    ]).then(([nearbyRes, ownedRes]) => {
+      if (!active) return;
+      const parcelMap = new Map<string, NearbyBoundary>();
+
+      const addBoundaryEntry = (item: {
+        id: string;
+        surveyNumber: string;
+        village?: string | null;
+        district: string;
+        status?: string;
+        boundary?: unknown;
+      }) => {
+        if (!Array.isArray(item.boundary)) return;
+        const pts = item.boundary.filter(
+          (pt): pt is [number, number] =>
+            Array.isArray(pt) &&
+            pt.length === 2 &&
+            typeof pt[0] === 'number' &&
+            typeof pt[1] === 'number' &&
+            Number.isFinite(pt[0]) &&
+            Number.isFinite(pt[1])
+        );
+        if (pts.length < 3) return;
+        parcelMap.set(item.id, {
+          id: item.id,
+          surveyNumber: item.surveyNumber,
+          village: item.village,
+          district: item.district,
+          status: item.status || 'REGISTERED',
+          boundary: pts,
+        });
+      };
+
+      if (
+        nearbyRes.status === 'fulfilled' &&
+        nearbyRes.value.success &&
+        Array.isArray(nearbyRes.value.data)
+      ) {
+        nearbyRes.value.data.forEach(addBoundaryEntry);
+      }
+
+      if (
+        ownedRes.status === 'fulfilled' &&
+        ownedRes.value.success &&
+        Array.isArray(ownedRes.value.data)
+      ) {
+        ownedRes.value.data.forEach(addBoundaryEntry);
+      }
+
+      setNearbyParcels(Array.from(parcelMap.values()));
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const clientConflicts = useMemo(() => {
+    if (boundaryPoints.length === 0) return [];
+    return detectClientBoundaryOverlaps(boundaryPoints, nearbyParcels);
+  }, [boundaryPoints, nearbyParcels]);
+
+  // Verify boundary overlap against the backend whenever any corner point changes
+  useEffect(() => {
+    if (boundaryPoints.length === 0) {
+      overlapReqIdRef.current += 1;
+      setServerConflicts(null);
+      setCheckingOverlap(false);
+      return;
+    }
+
+    const reqId = ++overlapReqIdRef.current;
+    setServerConflicts(null);
+    setCheckingOverlap(true);
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await propertyService.checkBoundaryOverlap(boundaryPoints);
+        if (reqId === overlapReqIdRef.current && res.success && res.data) {
+          setServerConflicts(res.data.conflicts || []);
+        }
+      } catch (err) {
+        console.error('Server overlap check failed:', err);
+      } finally {
+        if (reqId === overlapReqIdRef.current) {
+          setCheckingOverlap(false);
+        }
+      }
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+  }, [boundaryPoints]);
+
+  const activeConflicts = useMemo(() => {
+    if (boundaryPoints.length === 0) return [];
+    if (serverConflicts === null) return clientConflicts;
+    const merged = new Map<string, BoundaryOverlapConflict>();
+    for (const c of clientConflicts) merged.set(c.propertyId, c);
+    for (const s of serverConflicts) merged.set(s.propertyId, s);
+    return Array.from(merged.values());
+  }, [boundaryPoints.length, clientConflicts, serverConflicts]);
+
+  const hasOverlap = activeConflicts.length > 0;
+  const conflictingCornerSet = useMemo(
+    () => collectConflictingCornerIndices(activeConflicts),
+    [activeConflicts]
+  );
 
   const polygonAreaSqMeters = useMemo(() => {
     if (boundaryPoints.length < 3) return null;
@@ -211,6 +335,11 @@ export const AddPropertyPage: React.FC = () => {
       return;
     }
 
+    if (hasOverlap) {
+      setError('Encroachment detected: resolve the overlapping parcel boundary before registering.');
+      return;
+    }
+
     setLoading(true);
     try {
       const payload = {
@@ -228,6 +357,9 @@ export const AddPropertyPage: React.FC = () => {
         setError(res.message || 'Failed to create property');
       }
     } catch (err: any) {
+      if (err.response?.status === 409 && Array.isArray(err.response?.data?.data?.conflicts)) {
+        setServerConflicts(err.response.data.data.conflicts);
+      }
       const apiErrors = err.response?.data?.data;
       if (Array.isArray(apiErrors) && apiErrors.length > 0) {
         setError(apiErrors.map((item: any) => item.msg).join(', '));
@@ -593,6 +725,8 @@ export const AddPropertyPage: React.FC = () => {
             <BoundaryPickerMap
               points={boundaryPoints}
               center={mapCenter}
+              nearbyParcels={nearbyParcels}
+              overlapConflicts={activeConflicts}
               onAddPoint={(pt) => setBoundaryPoints((prev) => [...prev, pt])}
               onUpdatePoint={(index, point) =>
                 setBoundaryPoints((prev) =>
@@ -606,6 +740,64 @@ export const AddPropertyPage: React.FC = () => {
               onUndoPoint={() => setBoundaryPoints((prev) => prev.slice(0, -1))}
               height="360px"
             />
+
+            {/* Neighboring Legend / Checking Status */}
+            {nearbyParcels.length > 0 && !hasOverlap && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span className="inline-flex items-center gap-2">
+                  <span
+                    className="inline-block w-3.5 h-3.5 rounded-sm border-2 border-dashed border-[#F59E0B] bg-[#F59E0B]/15"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {nearbyParcels.length} registered parcel{nearbyParcels.length === 1 ? '' : 's'} shown in amber for spatial boundary reference
+                  </span>
+                </span>
+                {checkingOverlap && (
+                  <span className="font-mono text-deep-emerald dark:text-luminous-mint">
+                    Verifying spatial boundaries...
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Boundary Encroachment / Overlap Alert Banner */}
+            {hasOverlap && (
+              <div
+                role="alert"
+                className="p-gutter-md rounded-xl bg-soft-coral/90 dark:bg-soft-coral/20 border-2 border-[#EF4444] text-on-soft-coral dark:text-soft-coral flex flex-col gap-2"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-title-lg text-[#EF4444]" aria-hidden="true">
+                    warning
+                  </span>
+                  <h4 className="font-headline text-title-md text-[#EF4444] dark:text-soft-coral">
+                    Encroachment Detected
+                  </h4>
+                </div>
+                <p className="font-body text-body-sm">
+                  Your parcel boundary encroaches upon {activeConflicts.length} existing registered parcel{activeConflicts.length === 1 ? '' : 's'}. Drag or remove any red corner handle(s) clear of existing plots before registering:
+                </p>
+                <ul className="flex flex-col gap-1.5 mt-1">
+                  {activeConflicts.map((c) => (
+                    <li
+                      key={c.propertyId}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-light-surface-container/80 dark:bg-dark-surface/80 border border-[#EF4444]/40 font-mono text-mono-sm"
+                    >
+                      <span>
+                        Survey <strong>{c.surveyNumber}</strong>
+                        {c.village ? ` • ${c.village}` : ''} • {c.district}
+                      </span>
+                      <span className="font-bold text-[#EF4444]">
+                        {c.overlapAreaSqMeters > 0
+                          ? `Overlap: ${c.overlapAreaGuntha} Guntha (${c.overlapAreaSqMeters.toLocaleString()} Sq.m)`
+                          : 'Corner falls inside / within 1m of parcel boundary'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm items-end">
               <div className="flex flex-col gap-1">
@@ -641,29 +833,42 @@ export const AddPropertyPage: React.FC = () => {
 
             {boundaryPoints.length > 0 && (
               <div className="flex flex-wrap gap-2">
-                {boundaryPoints.map((pt, idx) => (
-                  <span
-                    key={`${pt[0]}-${pt[1]}-${idx}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface border border-mint-emerald/30 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface"
-                  >
-                    <span className="w-4 h-4 rounded-full bg-mint-emerald text-on-mint-emerald text-[10px] font-bold inline-flex items-center justify-center">
-                      {idx + 1}
-                    </span>
-                    <span>
-                      {pt[0]}, {pt[1]}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setBoundaryPoints((prev) => prev.filter((_, i) => i !== idx))
-                      }
-                      aria-label={`Remove corner ${idx + 1}`}
-                      className="text-on-soft-coral dark:text-soft-coral font-bold ml-1"
+                {boundaryPoints.map((pt, idx) => {
+                  const isCornerConflicting = conflictingCornerSet.has(idx);
+                  return (
+                    <span
+                      key={`${pt[0]}-${pt[1]}-${idx}`}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface border font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface ${
+                        isCornerConflicting
+                          ? 'border-[#EF4444] text-[#EF4444]'
+                          : 'border-mint-emerald/30'
+                      }`}
                     >
-                      &times;
-                    </button>
-                  </span>
-                ))}
+                      <span
+                        className={`w-4 h-4 rounded-full text-[10px] font-bold inline-flex items-center justify-center ${
+                          isCornerConflicting
+                            ? 'bg-[#EF4444] text-white'
+                            : 'bg-mint-emerald text-on-mint-emerald'
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <span>
+                        {pt[0]}, {pt[1]}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setBoundaryPoints((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        aria-label={`Remove corner ${idx + 1}`}
+                        className="text-on-soft-coral dark:text-soft-coral font-bold ml-1"
+                      >
+                        &times;
+                      </button>
+                    </span>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -677,10 +882,14 @@ export const AddPropertyPage: React.FC = () => {
             </Link>
             <button
               type="submit"
-              disabled={loading}
-              className="px-gutter-lg py-2.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-lg shadow-sm transition-transform duration-state-change hover:-translate-y-0.5 disabled:opacity-50"
+              disabled={loading || hasOverlap || checkingOverlap}
+              className="px-gutter-lg py-2.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-lg shadow-sm transition-transform duration-state-change hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? 'Saving...' : 'Register Parcel'}
+              {loading
+                ? 'Saving...'
+                : hasOverlap
+                ? 'Resolve Overlap to Register'
+                : 'Register Parcel'}
             </button>
           </div>
         </form>

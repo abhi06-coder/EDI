@@ -86,10 +86,16 @@ model Property {
   district     String   @db.VarChar(100)
   state        String   @db.VarChar(100)
   pincode      String?  @db.VarChar(10)
-  latitude     Decimal? @db.Decimal(10, 7)
-  longitude    Decimal? @db.Decimal(10, 7)
-  boundary     Json?
-  createdAt    DateTime @default(now()) @db.Timestamptz
+  latitude               Decimal?  @db.Decimal(10, 7)
+  longitude              Decimal?  @db.Decimal(10, 7)
+  boundary               Json?
+  deletionRequested      Boolean   @default(false)
+  deletionStatus         String    @default("NONE") @db.VarChar(20)
+  deletionReason         String?
+  deletionOfficerRemarks String?
+  deletionRequestedAt    DateTime? @db.Timestamptz
+  deletionReviewedAt     DateTime? @db.Timestamptz
+  createdAt              DateTime  @default(now()) @db.Timestamptz
   updatedAt    DateTime @updatedAt @db.Timestamptz
 
   owner        User?         @relation("PropertyOwner", fields: [ownerId], references: [id])

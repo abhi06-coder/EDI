@@ -3,6 +3,102 @@ import { validationResult } from 'express-validator';
 import prisma from '../config/database';
 import { AuthRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
+import {
+  detectBoundaryOverlaps,
+  ExistingParcelBoundary,
+  normalizeBoundaryPoints,
+} from '../utils/spatialOverlap';
+
+async function loadActiveParcelBoundaries(
+  excludePropertyId?: string
+): Promise<(ExistingParcelBoundary & { status: string })[]> {
+  const properties = await prisma.property.findMany({
+    where: excludePropertyId ? { id: { not: excludePropertyId } } : undefined,
+    select: {
+      id: true,
+      surveyNumber: true,
+      village: true,
+      district: true,
+      boundary: true,
+      applications: {
+        select: { status: true },
+        orderBy: { submittedAt: 'desc' },
+      },
+    },
+  });
+
+  const active: (ExistingParcelBoundary & { status: string })[] = [];
+
+  for (const prop of properties) {
+    // Skip parcels whose only/all verification applications were rejected
+    if (
+      prop.applications.length > 0 &&
+      prop.applications.every((app: { status: string }) => app.status === 'REJECTED')
+    ) {
+      continue;
+    }
+
+    const validPts = normalizeBoundaryPoints(prop.boundary);
+    if (validPts.length < 3) continue;
+
+    active.push({
+      id: prop.id,
+      surveyNumber: prop.surveyNumber,
+      village: prop.village,
+      district: prop.district,
+      status: prop.applications[0]?.status || 'REGISTERED',
+      boundary: validPts,
+    });
+  }
+
+  return active;
+}
+
+export const getNearbyBoundaries = async (req: AuthRequest, res: Response) => {
+  try {
+    const excludeId =
+      typeof req.query.excludeId === 'string' ? req.query.excludeId : undefined;
+    const parcels = await loadActiveParcelBoundaries(excludeId);
+    return sendSuccess(res, 'Nearby parcel boundaries retrieved', parcels);
+  } catch {
+    return sendError(res, 'Internal server error', 500);
+  }
+};
+
+export const checkBoundaryOverlap = async (req: AuthRequest, res: Response) => {
+  try {
+    const { boundary, excludePropertyId } = req.body;
+    if (!Array.isArray(boundary)) {
+      return sendError(res, 'boundary must be an array of [lat, lng] coordinates', 400);
+    }
+
+    const incomingPoints = normalizeBoundaryPoints(boundary);
+    if (incomingPoints.length === 0) {
+      return sendSuccess(res, 'No valid corner points supplied', {
+        hasOverlap: false,
+        conflicts: [],
+      });
+    }
+
+    const activeParcels = await loadActiveParcelBoundaries(
+      typeof excludePropertyId === 'string' ? excludePropertyId : undefined
+    );
+    const conflicts = detectBoundaryOverlaps(incomingPoints, activeParcels);
+
+    return sendSuccess(
+      res,
+      conflicts.length > 0
+        ? 'Spatial boundary overlap detected'
+        : 'No spatial boundary overlap detected',
+      {
+        hasOverlap: conflicts.length > 0,
+        conflicts,
+      }
+    );
+  } catch {
+    return sendError(res, 'Internal server error', 500);
+  }
+};
 
 export const addProperty = async (req: AuthRequest, res: Response) => {
   const errors = validationResult(req);
@@ -27,8 +123,38 @@ export const addProperty = async (req: AuthRequest, res: Response) => {
       boundary,
     } = req.body;
 
-    const validBoundary =
-      Array.isArray(boundary) && boundary.length >= 3 ? boundary : null;
+    const normalizedBoundary = normalizeBoundaryPoints(boundary);
+    const validBoundary = normalizedBoundary.length >= 3 ? normalizedBoundary : null;
+
+    const pointsToCheck: [number, number][] =
+      normalizedBoundary.length > 0
+        ? normalizedBoundary
+        : typeof latitude === 'number' &&
+          typeof longitude === 'number' &&
+          Number.isFinite(latitude) &&
+          Number.isFinite(longitude)
+        ? [[latitude, longitude]]
+        : [];
+
+    if (pointsToCheck.length > 0) {
+      const activeParcels = await loadActiveParcelBoundaries();
+      const conflicts = detectBoundaryOverlaps(pointsToCheck, activeParcels);
+      if (conflicts.length > 0) {
+        const conflictSummary = conflicts
+          .map((c) =>
+            c.overlapAreaSqMeters > 0
+              ? `Survey ${c.surveyNumber} (${c.overlapAreaGuntha} Guntha / ${c.overlapAreaSqMeters} sq.m)`
+              : `Survey ${c.surveyNumber} (Corner point inside or within 1m of parcel boundary)`
+          )
+          .join(', ');
+        return sendError(
+          res,
+          `Boundary overlaps with existing parcel(s): ${conflictSummary}`,
+          409,
+          { hasOverlap: true, conflicts }
+        );
+      }
+    }
 
     // Auto-calculate centroid pin if boundary polygon is provided without explicit lat/lon
     let finalLat = latitude ?? null;
@@ -156,10 +282,18 @@ export const updateProperty = async (req: AuthRequest, res: Response) => {
 
 export const deleteProperty = async (req: AuthRequest, res: Response) => {
   try {
+    if (req.user!.role === 'USER') {
+      return sendError(
+        res,
+        'Citizens cannot delete properties directly. Please submit a deletion request for officer approval.',
+        403
+      );
+    }
+
     const property = await prisma.property.findUnique({ where: { id: req.params.id } });
     if (!property) return sendError(res, 'Property not found', 404);
 
-    if (req.user!.role !== 'ADMIN' && property.ownerId !== req.user!.id) {
+    if (req.user!.role !== 'ADMIN' && req.user!.role !== 'VERIFICATION_OFFICER') {
       return sendError(res, 'Access denied', 403);
     }
 
@@ -176,6 +310,258 @@ export const deleteProperty = async (req: AuthRequest, res: Response) => {
     await prisma.property.delete({ where: { id: req.params.id } });
     return sendSuccess(res, 'Property deleted successfully');
   } catch {
+    return sendError(res, 'Internal server error', 500);
+  }
+};
+
+export const requestPropertyDeletion = async (req: AuthRequest, res: Response) => {
+  try {
+    const { reason } = req.body;
+    const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
+
+    if (trimmedReason.length < 10) {
+      return sendError(
+        res,
+        'Please provide a deletion reason of at least 10 characters.',
+        400
+      );
+    }
+
+    const property = await prisma.property.findUnique({
+      where: { id: req.params.id },
+    });
+    if (!property) return sendError(res, 'Property not found', 404);
+
+    if (
+      property.ownerId !== req.user!.id &&
+      property.createdById !== req.user!.id
+    ) {
+      return sendError(res, 'You can only request deletion for your own properties', 403);
+    }
+
+    if (property.deletionStatus === 'PENDING') {
+      return sendError(
+        res,
+        'A deletion request for this parcel is already pending officer review.',
+        400
+      );
+    }
+
+    const updated = await prisma.property.update({
+      where: { id: property.id },
+      data: {
+        deletionRequested: true,
+        deletionStatus: 'PENDING',
+        deletionReason: trimmedReason,
+        deletionOfficerRemarks: null,
+        deletionRequestedAt: new Date(),
+        deletionReviewedAt: null,
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        userId: req.user!.id,
+        action: 'PROPERTY_DELETION_REQUESTED',
+        entityType: 'PROPERTY',
+        entityId: property.id,
+        details: {
+          surveyNumber: property.surveyNumber,
+          district: property.district,
+          reason: trimmedReason,
+        },
+      },
+    });
+
+    const reviewers = await prisma.user.findMany({
+      where: {
+        isActive: true,
+        role: { in: ['VERIFICATION_OFFICER', 'ADMIN'] },
+      },
+      select: { id: true },
+    });
+
+    if (reviewers.length > 0) {
+      await prisma.notification.createMany({
+        data: reviewers.map((u: { id: string }) => ({
+          userId: u.id,
+          title: 'Parcel Deletion Request',
+          message: `${req.user!.fullName} requested deletion of Survey ${property.surveyNumber} (${property.district}). Reason: ${trimmedReason}`,
+        })),
+      });
+    }
+
+    return sendSuccess(
+      res,
+      'Property deletion request submitted for officer review',
+      updated
+    );
+  } catch (err) {
+    console.error('requestPropertyDeletion error:', err);
+    return sendError(res, 'Internal server error', 500);
+  }
+};
+
+export const getDeletionRequests = async (_req: AuthRequest, res: Response) => {
+  try {
+    const requests = await prisma.property.findMany({
+      where: { deletionStatus: 'PENDING' },
+      orderBy: { deletionRequestedAt: 'asc' },
+      include: {
+        owner: { select: { id: true, fullName: true, email: true } },
+        createdBy: { select: { id: true, fullName: true, email: true } },
+      },
+    });
+
+    return sendSuccess(
+      res,
+      'Pending property deletion requests retrieved',
+      requests
+    );
+  } catch (err) {
+    console.error('getDeletionRequests error:', err);
+    return sendError(res, 'Internal server error', 500);
+  }
+};
+
+export const resolvePropertyDeletion = async (req: AuthRequest, res: Response) => {
+  try {
+    const { action, officerRemarks } = req.body;
+    if (action !== 'APPROVE' && action !== 'REJECT') {
+      return sendError(res, 'Action must be APPROVE or REJECT', 400);
+    }
+
+    const property = await prisma.property.findUnique({
+      where: { id: req.params.id },
+    });
+    if (!property) return sendError(res, 'Property not found', 404);
+
+    if (property.deletionStatus !== 'PENDING') {
+      return sendError(
+        res,
+        'This property does not have a pending deletion request.',
+        400
+      );
+    }
+
+    const citizenId = property.ownerId || property.createdById;
+    const remarksText =
+      typeof officerRemarks === 'string' && officerRemarks.trim().length > 0
+        ? officerRemarks.trim()
+        : null;
+
+    if (action === 'APPROVE') {
+      await prisma.$transaction(async (tx) => {
+        const apps = await tx.application.findMany({
+          where: { propertyId: property.id },
+          select: { id: true },
+        });
+        const appIds = apps.map((a: { id: string }) => a.id);
+
+        if (appIds.length > 0) {
+          await tx.verificationRecord.deleteMany({
+            where: { applicationId: { in: appIds } },
+          });
+          await tx.applicationStatusHistory.deleteMany({
+            where: { applicationId: { in: appIds } },
+          });
+          await tx.applicationDocument.deleteMany({
+            where: { applicationId: { in: appIds } },
+          });
+          await tx.application.deleteMany({
+            where: { id: { in: appIds } },
+          });
+        }
+
+        await tx.document.updateMany({
+          where: { propertyId: property.id },
+          data: { propertyId: null },
+        });
+
+        await tx.property.delete({
+          where: { id: property.id },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            userId: req.user!.id,
+            action: 'PROPERTY_DELETION_APPROVED',
+            entityType: 'PROPERTY',
+            entityId: property.id,
+            details: {
+              surveyNumber: property.surveyNumber,
+              district: property.district,
+              deletionReason: property.deletionReason,
+              officerRemarks: remarksText,
+              deletedApplicationsCount: appIds.length,
+            },
+          },
+        });
+
+        if (citizenId) {
+          await tx.notification.create({
+            data: {
+              userId: citizenId,
+              title: 'Property Deletion Approved',
+              message: `Your deletion request for Survey ${property.surveyNumber} (${property.district}) was approved. The parcel and its GIS boundary have been removed.${
+                remarksText ? ` Officer remarks: ${remarksText}` : ''
+              }`,
+            },
+          });
+        }
+      });
+
+      return sendSuccess(
+        res,
+        'Property deletion approved and parcel permanently removed',
+        { resolved: 'APPROVED', propertyId: property.id }
+      );
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const prop = await tx.property.update({
+        where: { id: property.id },
+        data: {
+          deletionRequested: false,
+          deletionStatus: 'REJECTED',
+          deletionOfficerRemarks: remarksText,
+          deletionReviewedAt: new Date(),
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: req.user!.id,
+          action: 'PROPERTY_DELETION_REJECTED',
+          entityType: 'PROPERTY',
+          entityId: property.id,
+          details: {
+            surveyNumber: property.surveyNumber,
+            district: property.district,
+            deletionReason: property.deletionReason,
+            officerRemarks: remarksText,
+          },
+        },
+      });
+
+      if (citizenId) {
+        await tx.notification.create({
+          data: {
+            userId: citizenId,
+            title: 'Property Deletion Rejected',
+            message: `Your deletion request for Survey ${property.surveyNumber} (${property.district}) was rejected by an officer.${
+              remarksText ? ` Remarks: ${remarksText}` : ''
+            }`,
+          },
+        });
+      }
+
+      return prop;
+    });
+
+    return sendSuccess(res, 'Property deletion request rejected', updated);
+  } catch (err) {
+    console.error('resolvePropertyDeletion error:', err);
     return sendError(res, 'Internal server error', 500);
   }
 };

@@ -83,3 +83,21 @@ html.dark .leaflet-control-attribution a {
 .geotrust-corner-handle:active > div {
   cursor: grabbing !important;
 }
+
+/* Non-blocking survey number labels on amber neighboring parcels */
+.geotrust-parcel-label {
+  pointer-events: none !important;
+  background: rgba(15, 41, 46, 0.86) !important;
+  color: #FCD34D !important;
+  border: 1px solid rgba(245, 158, 11, 0.65) !important;
+  border-radius: 9999px !important;
+  padding: 2px 8px !important;
+  font-family: 'Space Mono', monospace !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+}
+
+.geotrust-parcel-label::before {
+  display: none !important;
+}

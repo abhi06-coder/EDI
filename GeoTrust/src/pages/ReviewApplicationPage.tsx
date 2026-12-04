@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { applicationService } from '../services/applicationService';
 import { documentService } from '../services/documentService';
+import { propertyService } from '../services/propertyService';
 import { Application, VerificationDecision } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
@@ -81,6 +82,7 @@ export const ReviewApplicationPage: React.FC = () => {
   const [remarks, setRemarks] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [openingDocId, setOpeningDocId] = useState<string | null>(null);
+  const [resolvingDeletion, setResolvingDeletion] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -115,6 +117,39 @@ export const ReviewApplicationPage: React.FC = () => {
       setError(err.response?.data?.message || 'Error recording review');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleResolveDeletionFromReview = async (action: 'APPROVE' | 'REJECT') => {
+    if (!app?.property) return;
+    if (action === 'APPROVE') {
+      const ok = window.confirm(
+        `Approve deletion of Survey ${app.property.surveyNumber}? This permanently deletes the parcel and its verification applications.`
+      );
+      if (!ok) return;
+    }
+
+    setResolvingDeletion(true);
+    setError(null);
+    try {
+      const res = await propertyService.resolveDeletionRequest(
+        app.property.id,
+        action,
+        remarks.trim() || undefined
+      );
+      if (res.success) {
+        if (action === 'APPROVE') {
+          navigate('/officer/dashboard');
+        } else {
+          await fetchApplication(app.id);
+        }
+      } else {
+        setError(res.message || 'Failed to resolve deletion request.');
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Error resolving deletion request.');
+    } finally {
+      setResolvingDeletion(false);
     }
   };
 
@@ -170,6 +205,43 @@ export const ReviewApplicationPage: React.FC = () => {
       {error && (
         <div className="p-gutter-md rounded-xl bg-soft-coral dark:bg-soft-coral/15 border border-on-soft-coral/30 text-on-soft-coral dark:text-soft-coral font-body text-body-sm">
           {error}
+        </div>
+      )}
+
+      {app.property?.deletionStatus === 'PENDING' && (
+        <div
+          role="alert"
+          className="rounded-xl bg-warm-sand/85 dark:bg-warm-gold/15 border-2 border-[#F59E0B] p-gutter-md flex flex-col md:flex-row md:items-center justify-between gap-gutter-md"
+        >
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2 text-on-warm-sand dark:text-warm-gold font-headline text-title-md">
+              <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                delete_sweep
+              </span>
+              <span>Citizen Requested Parcel Deletion</span>
+            </div>
+            <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+              <strong>Reason:</strong> {app.property.deletionReason || 'No reason provided.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={resolvingDeletion}
+              onClick={() => handleResolveDeletionFromReview('REJECT')}
+              className="px-4 py-2 rounded-full bg-light-surface-container dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-mint-emerald disabled:opacity-50"
+            >
+              Reject Deletion
+            </button>
+            <button
+              type="button"
+              disabled={resolvingDeletion}
+              onClick={() => handleResolveDeletionFromReview('APPROVE')}
+              className="px-4 py-2 rounded-full bg-[#EF4444] text-white font-label text-label-sm shadow-sm hover:opacity-95 disabled:opacity-50"
+            >
+              {resolvingDeletion ? 'Deleting...' : 'Approve & Delete Parcel'}
+            </button>
+          </div>
         </div>
       )}
 
