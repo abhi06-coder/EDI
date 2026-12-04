@@ -11,7 +11,36 @@ export const addProperty = async (req: AuthRequest, res: Response) => {
   }
 
   try {
-    const { surveyNumber, propertyType, area, areaUnit, address, village, taluka, district, state, pincode, latitude, longitude } = req.body;
+    const {
+      surveyNumber,
+      propertyType,
+      area,
+      areaUnit,
+      address,
+      village,
+      taluka,
+      district,
+      state,
+      pincode,
+      latitude,
+      longitude,
+      boundary,
+    } = req.body;
+
+    const validBoundary =
+      Array.isArray(boundary) && boundary.length >= 3 ? boundary : null;
+
+    // Auto-calculate centroid pin if boundary polygon is provided without explicit lat/lon
+    let finalLat = latitude ?? null;
+    let finalLon = longitude ?? null;
+    if (validBoundary && (finalLat === null || finalLon === null)) {
+      const sum = validBoundary.reduce(
+        (acc: [number, number], pt: [number, number]) => [acc[0] + pt[0], acc[1] + pt[1]],
+        [0, 0]
+      );
+      finalLat = Number((sum[0] / validBoundary.length).toFixed(6));
+      finalLon = Number((sum[1] / validBoundary.length).toFixed(6));
+    }
 
     const property = await prisma.property.create({
       data: {
@@ -25,8 +54,9 @@ export const addProperty = async (req: AuthRequest, res: Response) => {
         district,
         state,
         pincode,
-        latitude: latitude ?? null,
-        longitude: longitude ?? null,
+        latitude: finalLat,
+        longitude: finalLon,
+        boundary: validBoundary ?? undefined,
         createdById: req.user!.id,
         ownerId: req.user!.id,
       },

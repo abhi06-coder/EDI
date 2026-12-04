@@ -1,6 +1,6 @@
 # GeoTrust – Project Progress Log
 
-**Last Updated:** 2026-12-03  
+**Last Updated:** 2026-12-04  
 **Project Root:** `d:\EDI\GeoTrust`  
 **Specification Source:** `d:\EDI\` (`PRD.md`, `SRS.md`, `UIUX.md`, `DDD.md`, `TAD.md`, `API-doc.md`, `TAC.md`)
 
@@ -140,7 +140,21 @@
 
 ---
 
-## 4. Remaining Steps Before Launch
+## 4. Updates & Enhancements (2026-12-04)
+
+- **GIS Parcel Boundary Polygons (`prisma\schema.prisma`, `server\src\validators\propertyValidator.ts`, `server\src\controllers\propertyController.ts`, `src\types\index.ts`, `src\components\map\PropertyMap.tsx`, `src\pages\AddPropertyPage.tsx`, `src\pages\ReviewApplicationPage.tsx`):**
+  - Added `boundary Json?` to `Property` and applied Prisma migration `20261204070106_add_property_boundary` to `db.prisma.io`.
+  - Added backend validation for boundary coordinate arrays (`>= 3` `[lat, lng]` pairs) and automatic centroid calculation when lat/lon are omitted.
+  - Updated `PropertyMap.tsx` to render Leaflet `<Polygon>` boundaries alongside pins, and added `BoundaryPickerMap` so users can draw boundaries by clicking on the map, entering corner coordinates manually, or pasting `lat, lng` lines.
+  - Embedded `PropertyMap` in `ReviewApplicationPage.tsx` so Verification Officers can inspect both the parcel pin and boundary polygon during review.
+- **Multi-Channel Necessary Document Collection (`src\pages\ApplicationsPage.tsx`, `src\pages\TrackApplicationPage.tsx`):**
+  - Replaced single-file upload with a **Necessary Documents Checklist** (`PROPERTY_RECORD`, `OWNERSHIP_DOCUMENT`, `TAX_RECEIPT`, `SURVEY_MAP`) featuring file pickers and mobile camera capture (`capture="environment"`).
+  - Added a **Drag & Drop Multi-File Dropzone** with per-file document type selection and **Reuse Existing Property Documents** checkboxes.
+  - Upgraded `TrackApplicationPage.tsx` resubmission form (`ADDITIONAL_INFO_REQUIRED`) to accept multiple files and camera capture.
+
+---
+
+## 5. Remaining Steps Before Launch
 
 1. **Optional UI Enhancements:** In-app notification bell dropdown in `Navbar.tsx`, property edit/map click-to-pin, and shared cloud file storage (S3/Supabase Storage/Cloudinary) if deploying across multiple machines.
 2. **End-to-End & UAT Verification:** Complete full workflow testing against `d:\EDI\TAC.md`.

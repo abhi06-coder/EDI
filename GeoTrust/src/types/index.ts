@@ -51,6 +51,7 @@ export interface Property {
   pincode?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  boundary?: [number, number][] | null;
   createdAt: string;
   updatedAt: string;
   documents?: DocumentItem[];
