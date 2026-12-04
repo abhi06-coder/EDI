@@ -76,15 +76,10 @@ export const TrackApplicationPage: React.FC = () => {
 
       if (res.success) {
         setRemarks('');
-<<<<<<< HEAD
-        setFile(null);
+        setFiles([]);
         setSubmitSuccess(
           'Additional information submitted! Your application is now marked as RESUBMITTED.'
         );
-=======
-        setFiles([]);
-        setSubmitSuccess('Additional information submitted! Your application is now marked as RESUBMITTED.');
->>>>>>> 4b1c951 (boundary feat)
         await fetchTrackData(id);
       } else {
         setSubmitError(res.message || 'Resubmission failed');
@@ -237,26 +232,13 @@ export const TrackApplicationPage: React.FC = () => {
               />
             </div>
 
-<<<<<<< HEAD
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
               <div className="flex flex-col gap-1.5">
                 <label className="font-label text-label-sm text-on-warm-sand dark:text-warm-gold">
-                  Attach Additional Document (Optional)
-                </label>
-                <input
-                  type="file"
-                  accept=".pdf,.jpg,.jpeg,.png"
-                  onChange={(e) => setFile(e.target.files ? e.target.files[0] : null)}
-                  className="w-full font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:font-label file:text-label-sm file:bg-forest-slate file:text-on-forest-slate dark:file:bg-luminous-mint dark:file:text-on-luminous-mint"
-                />
-=======
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
                   Attach Additional Documents (Multiple PDF / JPG / PNG)
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="cursor-pointer px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-100 rounded-md text-xs font-semibold text-gray-700">
+                  <label className="cursor-pointer px-3 py-1.5 rounded-full bg-forest-slate text-on-forest-slate dark:bg-luminous-mint dark:text-on-luminous-mint font-label text-label-sm">
                     Browse Files
                     <input
                       type="file"
@@ -270,7 +252,7 @@ export const TrackApplicationPage: React.FC = () => {
                       }}
                     />
                   </label>
-                  <label className="cursor-pointer px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-100 rounded-md text-xs font-semibold text-gray-700">
+                  <label className="cursor-pointer px-3 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
                     Capture Photo
                     <input
                       type="file"
@@ -286,17 +268,17 @@ export const TrackApplicationPage: React.FC = () => {
                   </label>
                 </div>
                 {files.length > 0 && (
-                  <div className="mt-2 space-y-1">
+                  <div className="mt-1 space-y-1">
                     {files.map((f, idx) => (
                       <div
                         key={`${f.name}-${idx}`}
-                        className="flex items-center justify-between text-xs bg-white px-2.5 py-1 rounded border border-orange-200"
+                        className="flex items-center justify-between text-xs bg-light-surface-container dark:bg-dark-surface px-2.5 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface"
                       >
                         <span className="truncate">{f.name}</span>
                         <button
                           type="button"
                           onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
-                          className="text-red-600 font-bold ml-2"
+                          className="text-on-soft-coral dark:text-soft-coral font-bold ml-2"
                         >
                           &times;
                         </button>
@@ -304,7 +286,6 @@ export const TrackApplicationPage: React.FC = () => {
                     ))}
                   </div>
                 )}
->>>>>>> 4b1c951 (boundary feat)
               </div>
 
               <div className="flex flex-col gap-1.5">

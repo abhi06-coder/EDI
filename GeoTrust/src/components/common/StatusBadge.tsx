@@ -6,7 +6,7 @@ interface StatusBadgeProps {
   className?: string;
 }
 
-export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className = '' }) => {
+export const StatusBadge: React.FC<StatusBadgeProps> = React.memo(({ status, className = '' }) => {
   const getBadgeStyle = () => {
     switch (status) {
       case 'APPROVED':
@@ -59,4 +59,4 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className = ''
       <span>{status.replace(/_/g, ' ')}</span>
     </span>
   );
-};
+});

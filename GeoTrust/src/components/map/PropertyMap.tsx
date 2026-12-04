@@ -41,7 +41,7 @@ const getBoundaryPoints = (prop: Property): [number, number][] => {
   );
 };
 
-export const PropertyMap: React.FC<PropertyMapProps> = ({
+export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
   properties,
   height = '400px',
   center,
@@ -145,7 +145,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
       </MapContainer>
     </div>
   );
-};
+});
 
 interface BoundaryPickerMapProps {
   points: [number, number][];
@@ -168,7 +168,7 @@ const MapClickHandler: React.FC<{ onAddPoint: (pt: [number, number]) => void }> 
   return null;
 };
 
-export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = ({
+export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
   points,
   onAddPoint,
   center,
@@ -220,4 +220,4 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = ({
       </MapContainer>
     </div>
   );
-};
+});

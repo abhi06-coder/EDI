@@ -6,7 +6,6 @@ import { Application, VerificationDecision } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { PropertyMap } from '../components/map/PropertyMap';
-<<<<<<< HEAD
 
 const DECISION_OPTIONS: {
   value: VerificationDecision;
@@ -71,8 +70,6 @@ const DECISION_OPTIONS: {
     textClass: 'text-on-soft-coral dark:text-soft-coral',
   },
 ];
-=======
->>>>>>> 4b1c951 (boundary feat)
 
 export const ReviewApplicationPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -176,7 +173,6 @@ export const ReviewApplicationPage: React.FC = () => {
         </div>
       )}
 
-<<<<<<< HEAD
       {/* Split Audit Workspace (56% Evidence / 44% Decision) */}
       <div className="grid grid-cols-1 lg:grid-cols-[56fr_44fr] gap-gutter-lg items-start">
         {/* Left Column Stack */}
@@ -190,37 +186,6 @@ export const ReviewApplicationPage: React.FC = () => {
               <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {app.property?.district}, {app.property?.state}
               </span>
-=======
-      {/* Parcel & Applicant Details */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-3">
-          <h3 className="font-bold text-gray-900 text-sm border-b pb-2">Property Parcel Details</h3>
-          <p className="text-sm"><span className="text-gray-500">Survey Number:</span> <span className="font-semibold">{app.property?.surveyNumber}</span></p>
-          <p className="text-sm"><span className="text-gray-500">Type:</span> {app.property?.propertyType}</p>
-          <p className="text-sm"><span className="text-gray-500">Area:</span> {app.property?.area} {app.property?.areaUnit}</p>
-          <p className="text-sm"><span className="text-gray-500">District / State:</span> {app.property?.district}, {app.property?.state}</p>
-          <p className="text-sm"><span className="text-gray-500">Address:</span> {app.property?.address}</p>
-          {app.property?.latitude && (
-            <p className="text-xs font-mono text-gray-600 bg-gray-50 p-2 rounded">
-              GPS: {app.property.latitude}, {app.property.longitude}
-            </p>
-          )}
-          {app.property && (app.property.latitude || (app.property.boundary && app.property.boundary.length >= 3)) && (
-            <div className="pt-2">
-              <PropertyMap properties={[app.property]} height="200px" zoom={15} />
-            </div>
-          )}
-        </div>
-
-        <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-3">
-          <h3 className="font-bold text-gray-900 text-sm border-b pb-2">Applicant Information</h3>
-          <p className="text-sm"><span className="text-gray-500">Full Name:</span> <span className="font-semibold">{app.applicant?.fullName}</span></p>
-          <p className="text-sm"><span className="text-gray-500">Email:</span> {app.applicant?.email}</p>
-          <p className="text-sm"><span className="text-gray-500">Submitted At:</span> {new Date(app.submittedAt).toLocaleString()}</p>
-          {app.applicantRemarks && (
-            <div className="bg-gray-50 p-3 rounded-lg border border-gray-100 text-xs text-gray-700">
-              <span className="font-semibold">Applicant Remarks:</span> {app.applicantRemarks}
->>>>>>> 4b1c951 (boundary feat)
             </div>
 
             <div className="grid grid-cols-2 gap-gutter-sm">

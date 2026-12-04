@@ -151,6 +151,10 @@
   - Replaced single-file upload with a **Necessary Documents Checklist** (`PROPERTY_RECORD`, `OWNERSHIP_DOCUMENT`, `TAX_RECEIPT`, `SURVEY_MAP`) featuring file pickers and mobile camera capture (`capture="environment"`).
   - Added a **Drag & Drop Multi-File Dropzone** with per-file document type selection and **Reuse Existing Property Documents** checkboxes.
   - Upgraded `TrackApplicationPage.tsx` resubmission form (`ADDITIONAL_INFO_REQUIRED`) to accept multiple files and camera capture.
+- **Render Deployment & Performance Optimizations (`server\src\app.ts`, `server\src\controllers\applicationController.ts`, `server\src\controllers\officerController.ts`, `src\services\api.ts`, `src\components\common\StatusBadge.tsx`, `src\components\map\PropertyMap.tsx`):**
+  - Enabled `app.set('trust proxy', 1)` for Render reverse-proxy rate limiting and exempted `/api/health` from rate limits.
+  - Batched DB writes with nested writes, `Promise.all`, and `prisma.$transaction` in `submitApplication`, `assignApplication`, and `submitReview` to reduce remote DB round-trips.
+  - Added 30s Axios request timeout (`api.ts`) and `React.memo` on `StatusBadge`, `PropertyMap`, and `BoundaryPickerMap`.
 
 ---
 

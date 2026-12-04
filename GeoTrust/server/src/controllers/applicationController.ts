@@ -33,16 +33,13 @@ export const submitApplication = async (req: AuthRequest, res: Response) => {
                 })),
               }
             : undefined,
-      },
-    });
-
-    // Record initial status in history
-    await prisma.applicationStatusHistory.create({
-      data: {
-        applicationId: application.id,
-        changedById: req.user!.id,
-        newStatus: 'SUBMITTED',
-        remarks: 'Application submitted by user',
+        statusHistory: {
+          create: {
+            changedById: req.user!.id,
+            newStatus: 'SUBMITTED',
+            remarks: 'Application submitted by user',
+          },
+        },
       },
     });
 

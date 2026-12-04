@@ -7,7 +7,6 @@ import { Application, Property, DocumentType, DocumentItem } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 
-<<<<<<< HEAD
 const STATUS_FILTERS = [
   { key: 'ALL', label: 'All' },
   { key: 'SUBMITTED', label: 'Submitted' },
@@ -16,7 +15,8 @@ const STATUS_FILTERS = [
   { key: 'ADDITIONAL_INFO_REQUIRED', label: 'Info Required' },
   { key: 'APPROVED', label: 'Approved' },
   { key: 'REJECTED', label: 'Rejected' },
-=======
+];
+
 interface QueuedUpload {
   localId: string;
   file: File;
@@ -51,7 +51,6 @@ const NECESSARY_DOC_SLOTS: {
     label: 'Survey Map / Parcel Sketch',
     hint: 'Official boundary sketch if available',
   },
->>>>>>> 4b1c951 (boundary feat)
 ];
 
 export const ApplicationsPage: React.FC = () => {
@@ -77,6 +76,12 @@ export const ApplicationsPage: React.FC = () => {
   useEffect(() => {
     fetchData();
   }, []);
+
+  useEffect(() => {
+    if (initialPropertyId) {
+      handlePropertyChange(initialPropertyId);
+    }
+  }, [initialPropertyId]);
 
   const fetchData = async () => {
     try {
@@ -105,7 +110,7 @@ export const ApplicationsPage: React.FC = () => {
         setExistingDocs(res.data.documents);
       }
     } catch {
-      // Ignore if property has no pre-uploaded documents
+      // Property may not have pre-uploaded documents
     }
   };
 
@@ -135,7 +140,6 @@ export const ApplicationsPage: React.FC = () => {
 
   const setSlotFile = (type: DocumentType, file: File | null) => {
     if (!file) return;
-    // Replace existing queued file for that slot type or add new
     setQueuedUploads((prev) => {
       const withoutType = prev.filter((q) => q.documentType !== type);
       return [
@@ -161,16 +165,6 @@ export const ApplicationsPage: React.FC = () => {
 
     setSubmitting(true);
     try {
-<<<<<<< HEAD
-      const documentIds: string[] = [];
-
-      if (file) {
-        const uploadRes = await documentService.uploadDocument(file, docType, selectedPropertyId);
-        if (uploadRes.success && uploadRes.data) {
-          documentIds.push(uploadRes.data.id);
-        }
-      }
-=======
       const uploadedIds = await Promise.all(
         queuedUploads.map(async (item) => {
           const uploadRes = await documentService.uploadDocument(
@@ -188,7 +182,6 @@ export const ApplicationsPage: React.FC = () => {
           ...uploadedIds.filter((id): id is string => Boolean(id)),
         ])
       );
->>>>>>> 4b1c951 (boundary feat)
 
       const res = await applicationService.submitApplication({
         propertyId: selectedPropertyId,
@@ -222,7 +215,6 @@ export const ApplicationsPage: React.FC = () => {
   if (loading) return <LoadingSpinner message="Loading applications..." />;
 
   return (
-<<<<<<< HEAD
     <div className="flex flex-col gap-gutter-lg">
       {/* Header & Filter Pills */}
       <header className="flex flex-col gap-gutter-md">
@@ -235,23 +227,6 @@ export const ApplicationsPage: React.FC = () => {
               Track and request official verification of land records
             </p>
           </div>
-=======
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Verification Applications</h1>
-          <p className="text-sm text-gray-500">
-            Track and request official verification of land records
-          </p>
-        </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="px-4 py-2 bg-trust hover:bg-trust-light text-white font-semibold rounded-lg text-sm shadow-sm transition"
-        >
-          + New Verification Request
-        </button>
-      </div>
->>>>>>> 4b1c951 (boundary feat)
 
           <button
             type="button"
@@ -366,28 +341,28 @@ export const ApplicationsPage: React.FC = () => {
                 {filteredApplications.map((app) => (
                   <tr
                     key={app.id}
-                    className="hover:bg-light-surface/70 dark:hover:bg-dark-surface/50 transition-colors"
+                    className="hover:bg-light-surface/60 dark:hover:bg-dark-surface/60 transition-colors"
                   >
-                    <td className="py-4 px-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">
+                    <td className="py-3.5 px-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">
                       {app.applicationNumber}
                     </td>
-                    <td className="py-4 px-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">
+                    <td className="py-3.5 px-gutter-md font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
                       {app.property?.surveyNumber || 'N/A'}
                     </td>
-                    <td className="py-4 px-gutter-md font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                    <td className="py-3.5 px-gutter-md font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       {app.property?.district || 'N/A'}
                     </td>
-                    <td className="py-4 px-gutter-md font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums whitespace-nowrap">
+                    <td className="py-3.5 px-gutter-md font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
                       {new Date(app.submittedAt).toLocaleDateString()}
                     </td>
-                    <td className="py-4 px-gutter-md">
+                    <td className="py-3.5 px-gutter-md">
                       <StatusBadge status={app.status} />
                     </td>
-                    <td className="py-4 px-gutter-md text-right whitespace-nowrap">
+                    <td className="py-3.5 px-gutter-md text-right">
                       {app.status === 'ADDITIONAL_INFO_REQUIRED' ? (
                         <Link
                           to={`/applications/${app.id}/track`}
-                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-warm-sand text-on-warm-sand dark:bg-warm-gold/20 dark:text-warm-gold border border-warm-gold/40 font-label text-label-sm hover:opacity-90 transition-opacity"
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-warm-sand text-on-warm-sand dark:bg-warm-gold/20 dark:text-warm-gold font-label text-label-sm hover:opacity-90 transition"
                         >
                           <span>Submit Info</span>
                           <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
@@ -397,7 +372,7 @@ export const ApplicationsPage: React.FC = () => {
                       ) : (
                         <Link
                           to={`/applications/${app.id}/track`}
-                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-mint-emerald dark:hover:border-luminous-mint transition-colors"
+                          className="inline-flex items-center gap-1 font-label text-label-sm text-deep-emerald dark:text-luminous-mint hover:underline"
                         >
                           <span>Track History</span>
                           <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
@@ -414,31 +389,27 @@ export const ApplicationsPage: React.FC = () => {
         )}
       </section>
 
-      {/* Modal for New Verification Request */}
+      {/* Modal for new application */}
       {showModal && (
-<<<<<<< HEAD
-        <div className="fixed inset-0 bg-forest-slate/60 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-xl max-w-lg w-full p-gutter-lg md:p-gutter-xl shadow-2xl flex flex-col gap-gutter-md">
+        <div
+          className="fixed inset-0 bg-forest-slate/60 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-application-title"
+        >
+          <div className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-2xl max-w-2xl w-full p-gutter-lg flex flex-col gap-gutter-md my-8 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center border-b border-light-outline dark:border-dark-outline pb-3">
-              <div>
-                <h3 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
-                  Apply for Verification
-                </h3>
-                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Attach a supporting document and submit for officer review
-                </p>
-              </div>
-=======
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white rounded-xl max-w-2xl w-full p-6 space-y-4 my-8 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-900 text-lg">Apply for Verification</h3>
->>>>>>> 4b1c951 (boundary feat)
+              <h2
+                id="new-application-title"
+                className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface"
+              >
+                Apply for Verification
+              </h2>
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
                 aria-label="Close modal"
-                className="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface dark:hover:bg-dark-surface"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface dark:hover:bg-dark-surface transition"
               >
                 <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                   close
@@ -447,32 +418,21 @@ export const ApplicationsPage: React.FC = () => {
             </div>
 
             {modalError && (
-              <div className="p-3 rounded bg-soft-coral dark:bg-soft-coral/15 border border-on-soft-coral/30 text-on-soft-coral dark:text-soft-coral font-body text-body-sm">
+              <div className="p-3 rounded-xl bg-soft-coral dark:bg-soft-coral/15 border border-on-soft-coral/30 text-on-soft-coral dark:text-soft-coral font-body text-body-sm">
                 {modalError}
               </div>
             )}
 
-<<<<<<< HEAD
             <form onSubmit={handleCreateApplication} className="flex flex-col gap-gutter-md">
               <div className="flex flex-col gap-1.5">
                 <label className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-=======
-            <form onSubmit={handleCreateApplication} className="space-y-5">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
->>>>>>> 4b1c951 (boundary feat)
                   Select Registered Property *
                 </label>
                 <select
                   required
                   value={selectedPropertyId}
-<<<<<<< HEAD
-                  onChange={(e) => setSelectedPropertyId(e.target.value)}
-                  className="w-full px-gutter-md py-2.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-mint-emerald"
-=======
                   onChange={(e) => handlePropertyChange(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-trust"
->>>>>>> 4b1c951 (boundary feat)
+                  className="w-full px-gutter-md py-2.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-mint-emerald"
                 >
                   <option value="">-- Choose Parcel --</option>
                   {properties.map((p) => (
@@ -483,48 +443,13 @@ export const ApplicationsPage: React.FC = () => {
                 </select>
               </div>
 
-<<<<<<< HEAD
-              <div className="flex flex-col gap-1.5">
-                <label className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Upload Supporting Document (PDF / JPG / PNG ≤ 10MB)
-                </label>
-                <div className="p-3 rounded-md border border-dashed border-mint-emerald/50 bg-soft-sage/40 dark:bg-dark-surface">
-                  <input
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,.png"
-                    onChange={(e) => setFile(e.target.files ? e.target.files[0] : null)}
-                    className="w-full font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant file:mr-4 file:py-1.5 file:px-4 file:rounded-full file:border-0 file:font-label file:text-label-sm file:bg-forest-slate file:text-on-forest-slate dark:file:bg-luminous-mint dark:file:text-on-luminous-mint hover:file:opacity-90 cursor-pointer"
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Document Type
-                </label>
-                <select
-                  value={docType}
-                  onChange={(e) => setDocType(e.target.value as DocumentType)}
-                  className="w-full px-gutter-md py-2.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-mint-emerald"
-                >
-                  <option value="PROPERTY_RECORD">Property Record (7/12 / 8A)</option>
-                  <option value="OWNERSHIP_DOCUMENT">Ownership Document / Sale Deed</option>
-                  <option value="TAX_RECEIPT">Tax Receipt</option>
-                  <option value="SURVEY_MAP">Survey Map</option>
-                  <option value="OTHER">Other</option>
-                </select>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-=======
               {/* 1. Necessary Documents Checklist */}
-              <div className="space-y-2.5">
+              <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
-                  <label className="block text-sm font-semibold text-gray-800">
+                  <label className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
                     Necessary Documents Checklist (PDF / JPG / PNG ≤ 10 MB)
                   </label>
-                  <span className="text-xs text-gray-500">
+                  <span className="font-mono text-mono-sm text-deep-emerald dark:text-luminous-mint">
                     {queuedUploads.length + selectedExistingDocIds.length} attached
                   </span>
                 </div>
@@ -535,19 +460,21 @@ export const ApplicationsPage: React.FC = () => {
                     return (
                       <div
                         key={slot.type}
-                        className={`p-3 rounded-lg border text-xs space-y-2 ${
+                        className={`p-3 rounded-lg border text-xs flex flex-col gap-2 ${
                           matched
-                            ? 'bg-emerald-50/60 border-emerald-300'
-                            : 'bg-gray-50 border-gray-200'
+                            ? 'bg-soft-sage/40 dark:bg-luminous-mint/10 border-mint-emerald/50'
+                            : 'bg-light-surface dark:bg-dark-surface border-light-outline dark:border-dark-outline'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <p className="font-semibold text-gray-800">
+                            <p className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
                               {slot.label}{' '}
-                              {slot.required && <span className="text-red-500">*</span>}
+                              {slot.required && <span className="text-on-soft-coral">*</span>}
                             </p>
-                            <p className="text-[11px] text-gray-500">{slot.hint}</p>
+                            <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                              {slot.hint}
+                            </p>
                           </div>
                           {matched && (
                             <button
@@ -557,7 +484,7 @@ export const ApplicationsPage: React.FC = () => {
                                   prev.filter((q) => q.localId !== matched.localId)
                                 )
                               }
-                              className="text-red-600 hover:text-red-800 font-bold"
+                              className="text-on-soft-coral dark:text-soft-coral font-bold"
                             >
                               &times;
                             </button>
@@ -565,13 +492,13 @@ export const ApplicationsPage: React.FC = () => {
                         </div>
 
                         {matched ? (
-                          <p className="text-[11px] font-medium text-emerald-800 truncate">
+                          <p className="text-[11px] font-medium text-deep-emerald dark:text-luminous-mint truncate">
                             Attached: {matched.file.name} (
                             {(matched.file.size / 1024).toFixed(0)} KB)
                           </p>
                         ) : (
                           <div className="flex items-center gap-2">
-                            <label className="cursor-pointer px-2.5 py-1 bg-white border border-gray-300 hover:bg-gray-100 rounded font-medium text-gray-700">
+                            <label className="cursor-pointer px-2.5 py-1 rounded-full bg-forest-slate text-on-forest-slate dark:bg-luminous-mint dark:text-on-luminous-mint font-label text-[11px]">
                               Choose File
                               <input
                                 type="file"
@@ -583,7 +510,7 @@ export const ApplicationsPage: React.FC = () => {
                                 }}
                               />
                             </label>
-                            <label className="cursor-pointer px-2.5 py-1 bg-white border border-gray-300 hover:bg-gray-100 rounded font-medium text-gray-700">
+                            <label className="cursor-pointer px-2.5 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-[11px] text-light-on-surface dark:text-dark-on-surface">
                               Camera
                               <input
                                 type="file"
@@ -620,13 +547,13 @@ export const ApplicationsPage: React.FC = () => {
                 }}
                 className={`p-4 border-2 border-dashed rounded-xl text-center transition ${
                   isDragging
-                    ? 'border-trust bg-emerald-50/50'
-                    : 'border-gray-300 bg-gray-50/60'
+                    ? 'border-mint-emerald bg-soft-sage/30 dark:bg-luminous-mint/10'
+                    : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface'
                 }`}
               >
-                <p className="text-xs font-medium text-gray-700">
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   Drag &amp; drop additional supporting files here, or{' '}
-                  <label className="text-trust font-semibold cursor-pointer hover:underline">
+                  <label className="text-deep-emerald dark:text-luminous-mint font-label cursor-pointer hover:underline">
                     browse multiple files
                     <input
                       type="file"
@@ -639,6 +566,7 @@ export const ApplicationsPage: React.FC = () => {
                     />
                   </label>
                 </p>
+
                 {queuedUploads.filter(
                   (q) => !NECESSARY_DOC_SLOTS.some((s) => s.type === q.documentType)
                 ).length > 0 && (
@@ -650,9 +578,9 @@ export const ApplicationsPage: React.FC = () => {
                       .map((item) => (
                         <div
                           key={item.localId}
-                          className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-gray-200 text-xs"
+                          className="flex items-center justify-between bg-light-surface-container dark:bg-dark-surface-container px-2.5 py-1.5 rounded border border-light-outline dark:border-dark-outline text-xs"
                         >
-                          <span className="truncate font-medium text-gray-700">
+                          <span className="truncate font-medium text-light-on-surface dark:text-dark-on-surface">
                             {item.file.name}
                           </span>
                           <div className="flex items-center gap-2 shrink-0">
@@ -667,7 +595,7 @@ export const ApplicationsPage: React.FC = () => {
                                   )
                                 )
                               }
-                              className="border border-gray-300 rounded px-1.5 py-0.5 text-[11px]"
+                              className="border border-light-outline-variant dark:border-dark-outline-variant rounded px-1.5 py-0.5 text-[11px] bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface"
                             >
                               <option value="OTHER">Other</option>
                               <option value="PROPERTY_RECORD">Property Record</option>
@@ -682,7 +610,7 @@ export const ApplicationsPage: React.FC = () => {
                                   prev.filter((q) => q.localId !== item.localId)
                                 )
                               }
-                              className="text-red-600 font-bold"
+                              className="text-on-soft-coral dark:text-soft-coral font-bold"
                             >
                               &times;
                             </button>
@@ -693,35 +621,36 @@ export const ApplicationsPage: React.FC = () => {
                 )}
               </div>
 
-              {/* 3. Reuse Previously Uploaded Documents for this Property */}
+              {/* 3. Reuse Previously Uploaded Documents */}
               {existingDocs.length > 0 && (
-                <div className="p-3 bg-blue-50/50 border border-blue-200 rounded-lg space-y-2">
-                  <p className="text-xs font-semibold text-navy">
+                <div className="p-3 rounded-lg bg-soft-indigo/40 dark:bg-soft-indigo/10 border border-on-soft-indigo/25 flex flex-col gap-2">
+                  <p className="font-label text-label-sm text-on-soft-indigo dark:text-soft-indigo">
                     Attach Existing Documents Already Uploaded for This Property
                   </p>
-                  <div className="space-y-1">
+                  <div className="flex flex-col gap-1">
                     {existingDocs.map((doc) => (
                       <label
                         key={doc.id}
-                        className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer"
+                        className="flex items-center gap-2 text-xs text-light-on-surface dark:text-dark-on-surface cursor-pointer"
                       >
                         <input
                           type="checkbox"
                           checked={selectedExistingDocIds.includes(doc.id)}
                           onChange={() => toggleExistingDoc(doc.id)}
-                          className="rounded border-gray-300 text-trust focus:ring-trust"
+                          className="rounded border-light-outline-variant text-mint-emerald focus:ring-mint-emerald"
                         />
                         <span className="font-medium">{doc.fileName}</span>
-                        <span className="text-gray-400">({doc.documentType})</span>
+                        <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          ({doc.documentType})
+                        </span>
                       </label>
                     ))}
                   </div>
                 </div>
               )}
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
->>>>>>> 4b1c951 (boundary feat)
+              <div className="flex flex-col gap-1.5">
+                <label className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   Remarks / Purpose
                 </label>
                 <textarea
@@ -737,20 +666,16 @@ export const ApplicationsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-gutter-md py-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
+                  className="px-gutter-md py-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-mint-emerald transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center gap-1.5 px-gutter-lg py-2 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-lg shadow-sm transition-transform duration-state-change hover:-translate-y-0.5 disabled:opacity-50"
+                  className="px-gutter-lg py-2 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-lg shadow-sm disabled:opacity-50 transition"
                 >
-<<<<<<< HEAD
-                  <span>{submitting ? 'Submitting...' : 'Submit Application'}</span>
-=======
                   {submitting ? 'Uploading & Submitting...' : 'Submit Application'}
->>>>>>> 4b1c951 (boundary feat)
                 </button>
               </div>
             </form>

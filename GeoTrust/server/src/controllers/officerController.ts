@@ -39,24 +39,24 @@ export const assignApplication = async (req: AuthRequest, res: Response) => {
       data: { assignedOfficerId: officerId, status: 'UNDER_REVIEW' },
     });
 
-    await prisma.applicationStatusHistory.create({
-      data: {
-        applicationId: updated.id,
-        changedById: req.user!.id,
-        previousStatus,
-        newStatus: 'UNDER_REVIEW',
-        remarks: `Assigned to officer: ${officer.fullName}`,
-      },
-    });
-
-    // Notify applicant
-    await prisma.notification.create({
-      data: {
-        userId: updated.applicantId,
-        title: 'Application Under Review',
-        message: `Your application ${updated.applicationNumber} has been assigned for review.`,
-      },
-    });
+    await Promise.all([
+      prisma.applicationStatusHistory.create({
+        data: {
+          applicationId: updated.id,
+          changedById: req.user!.id,
+          previousStatus,
+          newStatus: 'UNDER_REVIEW',
+          remarks: `Assigned to officer: ${officer.fullName}`,
+        },
+      }),
+      prisma.notification.create({
+        data: {
+          userId: updated.applicantId,
+          title: 'Application Under Review',
+          message: `Your application ${updated.applicationNumber} has been assigned for review.`,
+        },
+      }),
+    ]);
 
     return sendSuccess(res, 'Application assigned successfully', {
       applicationId: updated.id,
@@ -91,16 +91,6 @@ export const submitReview = async (req: AuthRequest, res: Response) => {
       return sendError(res, 'Access denied: this application is not assigned to you', 403);
     }
 
-    // Create verification record
-    await prisma.verificationRecord.create({
-      data: {
-        applicationId: app.id,
-        officerId: req.user!.id,
-        remarks,
-        decision,
-      },
-    });
-
     // Determine new status based on decision
     const statusMap: Record<string, string> = {
       REQUEST_INFORMATION: 'ADDITIONAL_INFO_REQUIRED',
@@ -111,27 +101,43 @@ export const submitReview = async (req: AuthRequest, res: Response) => {
     const newStatus = statusMap[decision];
 
     if (newStatus && newStatus !== app.status) {
-      await prisma.application.update({
-        where: { id: app.id },
-        data: { status: newStatus as never },
-      });
-
-      await prisma.applicationStatusHistory.create({
+      await prisma.$transaction([
+        prisma.verificationRecord.create({
+          data: {
+            applicationId: app.id,
+            officerId: req.user!.id,
+            remarks,
+            decision,
+          },
+        }),
+        prisma.application.update({
+          where: { id: app.id },
+          data: { status: newStatus as never },
+        }),
+        prisma.applicationStatusHistory.create({
+          data: {
+            applicationId: app.id,
+            changedById: req.user!.id,
+            previousStatus: app.status,
+            newStatus,
+            remarks,
+          },
+        }),
+        prisma.notification.create({
+          data: {
+            userId: app.applicantId,
+            title: `Application ${newStatus.replace(/_/g, ' ')}`,
+            message: `Your application ${app.applicationNumber} has been updated to: ${newStatus.replace(/_/g, ' ')}.`,
+          },
+        }),
+      ]);
+    } else {
+      await prisma.verificationRecord.create({
         data: {
           applicationId: app.id,
-          changedById: req.user!.id,
-          previousStatus: app.status,
-          newStatus,
+          officerId: req.user!.id,
           remarks,
-        },
-      });
-
-      // Notify applicant of status change
-      await prisma.notification.create({
-        data: {
-          userId: app.applicantId,
-          title: `Application ${newStatus.replace(/_/g, ' ')}`,
-          message: `Your application ${app.applicationNumber} has been updated to: ${newStatus.replace(/_/g, ' ')}.`,
+          decision,
         },
       });
     }
