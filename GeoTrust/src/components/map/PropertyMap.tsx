@@ -6,6 +6,7 @@ import {
   Popup,
   Polygon,
   Polyline,
+  useMap,
   useMapEvents,
 } from 'react-leaflet';
 import L from 'leaflet';
@@ -39,6 +40,19 @@ const getBoundaryPoints = (prop: Property): [number, number][] => {
       typeof pt[0] === 'number' &&
       typeof pt[1] === 'number'
   );
+};
+
+const MapUpdater: React.FC<{ center: [number, number]; zoom: number }> = ({
+  center,
+  zoom,
+}) => {
+  const map = useMap();
+
+  React.useEffect(() => {
+    map.setView(center, zoom);
+  }, [center, map, zoom]);
+
+  return null;
 };
 
 export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
