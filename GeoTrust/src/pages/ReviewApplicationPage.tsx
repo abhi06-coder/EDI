@@ -5,6 +5,7 @@ import { documentService } from '../services/documentService';
 import { propertyService } from '../services/propertyService';
 import { Application, VerificationDecision } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { KycBadge } from '../components/common/KycBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { PropertyMap } from '../components/map/PropertyMap';
 
@@ -82,6 +83,7 @@ export const ReviewApplicationPage: React.FC = () => {
   const [remarks, setRemarks] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [openingDocId, setOpeningDocId] = useState<string | null>(null);
+  const [reviewingDocId, setReviewingDocId] = useState<string | null>(null);
   const [resolvingDeletion, setResolvingDeletion] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -150,6 +152,36 @@ export const ReviewApplicationPage: React.FC = () => {
       setError(err.response?.data?.message || 'Error resolving deletion request.');
     } finally {
       setResolvingDeletion(false);
+    }
+  };
+
+  const handleReviewDocument = async (
+    docId: string,
+    reviewStatus: 'ACCEPTED' | 'REJECTED'
+  ) => {
+    setReviewingDocId(docId);
+    setError(null);
+    try {
+      const res = await documentService.reviewDocument(docId, reviewStatus);
+      if (res.success && res.data) {
+        setApp((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            applicationDocuments: prev.applicationDocuments?.map((item) =>
+              item.document.id === docId
+                ? { ...item, document: { ...item.document, ...res.data } }
+                : item
+            ),
+          };
+        });
+      }
+    } catch (err: any) {
+      setError(
+        err.response?.data?.message || 'Failed to update document review status.'
+      );
+    } finally {
+      setReviewingDocId(null);
     }
   };
 
@@ -310,12 +342,15 @@ export const ReviewApplicationPage: React.FC = () => {
                 </strong>{' '}
                 {app.property?.address}
               </p>
-              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant flex flex-wrap items-center gap-1.5">
                 <strong className="font-label text-light-on-surface dark:text-dark-on-surface">
                   Applicant:
                 </strong>{' '}
-                {app.applicant?.fullName} ({app.applicant?.email}) • Submitted{' '}
-                {new Date(app.submittedAt).toLocaleString()}
+                <span>
+                  {app.applicant?.fullName} ({app.applicant?.email})
+                </span>
+                <KycBadge verified={app.applicant?.isKycVerified} compact />
+                <span>• Submitted {new Date(app.submittedAt).toLocaleString()}</span>
               </p>
               {app.applicantRemarks && (
                 <p className="font-body text-body-sm text-deep-emerald dark:text-luminous-mint mt-1">
@@ -357,40 +392,72 @@ export const ReviewApplicationPage: React.FC = () => {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={openingDocId === doc.id}
-                      onClick={async () => {
-                        setOpeningDocId(doc.id);
-                        try {
-                          await documentService.openDocument(doc.id);
-                        } catch (err: any) {
-                          console.error('Failed to open document:', err);
-                          alert(
-                            err?.message ||
-                              err?.response?.data?.message ||
-                              'Unable to open document file'
-                          );
-                        } finally {
-                          setOpeningDocId(null);
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={openingDocId === doc.id}
+                        onClick={async () => {
+                          setOpeningDocId(doc.id);
+                          try {
+                            await documentService.openDocument(doc.id);
+                          } catch (err: any) {
+                            console.error('Failed to open document:', err);
+                            alert(
+                              err?.message ||
+                                err?.response?.data?.message ||
+                                'Unable to open document file'
+                            );
+                          } finally {
+                            setOpeningDocId(null);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-mint-emerald transition-colors disabled:opacity-60 shrink-0"
+                      >
+                        {openingDocId === doc.id ? (
+                          <>
+                            <span className="w-3 h-3 border-2 border-mint-emerald border-t-transparent rounded-full animate-spin" />
+                            <span>Opening...</span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
+                              visibility
+                            </span>
+                            <span>View File</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={
+                          reviewingDocId === doc.id ||
+                          doc.reviewStatus === 'ACCEPTED'
                         }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-mint-emerald transition-colors disabled:opacity-60 shrink-0"
-                    >
-                      {openingDocId === doc.id ? (
-                        <>
-                          <span className="w-3 h-3 border-2 border-mint-emerald border-t-transparent rounded-full animate-spin" />
-                          <span>Opening...</span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
-                            visibility
-                          </span>
-                          <span>View File</span>
-                        </>
-                      )}
-                    </button>
+                        onClick={() => handleReviewDocument(doc.id, 'ACCEPTED')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-soft-sage dark:bg-luminous-mint/15 border border-mint-emerald/40 font-label text-xs text-on-soft-sage dark:text-luminous-mint hover:opacity-90 disabled:opacity-45"
+                      >
+                        <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                          check
+                        </span>
+                        <span>Accept</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={
+                          reviewingDocId === doc.id ||
+                          doc.reviewStatus === 'REJECTED'
+                        }
+                        onClick={() => handleReviewDocument(doc.id, 'REJECTED')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-soft-coral/50 dark:bg-soft-coral/15 border border-on-soft-coral/35 font-label text-xs text-on-soft-coral dark:text-soft-coral hover:opacity-90 disabled:opacity-45"
+                      >
+                        <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                          close
+                        </span>
+                        <span>Reject</span>
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

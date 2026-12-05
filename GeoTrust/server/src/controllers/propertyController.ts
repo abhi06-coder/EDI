@@ -13,7 +13,11 @@ async function loadActiveParcelBoundaries(
   excludePropertyId?: string
 ): Promise<(ExistingParcelBoundary & { status: string })[]> {
   const properties = await prisma.property.findMany({
-    where: excludePropertyId ? { id: { not: excludePropertyId } } : undefined,
+    where: {
+      deletionStatus: { not: 'APPROVED' },
+      isPartitionedArchived: false,
+      ...(excludePropertyId ? { id: { not: excludePropertyId } } : {}),
+    },
     select: {
       id: true,
       surveyNumber: true,
@@ -210,8 +214,11 @@ export const getProperties = async (req: AuthRequest, res: Response) => {
   const skip = (page - 1) * limit;
 
   try {
-    // ADMIN sees all; USER only sees own properties
-    const where = req.user!.role === 'ADMIN' ? {} : { ownerId: req.user!.id };
+    // ADMIN sees all; USER only sees own properties (excluding archived partitioned parents)
+    const where =
+      req.user!.role === 'ADMIN'
+        ? { isPartitionedArchived: false }
+        : { ownerId: req.user!.id, isPartitionedArchived: false };
 
     const [properties, total] = await Promise.all([
       prisma.property.findMany({
@@ -219,6 +226,25 @@ export const getProperties = async (req: AuthRequest, res: Response) => {
         skip,
         take: limit,
         orderBy: { createdAt: 'desc' },
+        include: {
+          owner: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              isKycVerified: true,
+            },
+          },
+          applications: {
+            select: {
+              id: true,
+              applicationNumber: true,
+              status: true,
+            },
+            orderBy: { submittedAt: 'desc' },
+            take: 1,
+          },
+        },
       }),
       prisma.property.count({ where }),
     ]);

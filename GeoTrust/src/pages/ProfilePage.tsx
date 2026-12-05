@@ -1,0 +1,341 @@
+import React, { useEffect, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { authService } from '../services/authService';
+import { KycInitiateResponse, kycService } from '../services/kycService';
+import { KycBadge } from '../components/common/KycBadge';
+import { LoadingSpinner } from '../components/common/LoadingSpinner';
+
+export const ProfilePage: React.FC = () => {
+  const { user, updateUser } = useAuth();
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [kycSession, setKycSession] = useState<KycInitiateResponse | null>(null);
+  const [showKycModal, setShowKycModal] = useState(false);
+  const [consentAccepted, setConsentAccepted] = useState(true);
+  const [otp, setOtp] = useState('');
+  const [verifiedName, setVerifiedName] = useState('');
+  const [initiating, setInitiating] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    authService
+      .getMe()
+      .then((res) => {
+        if (active && res.success && res.data) {
+          updateUser(res.data);
+          setVerifiedName(res.data.fullName || '');
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingProfile(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleStartDigiLocker = async () => {
+    setError(null);
+    setSuccessMsg(null);
+    setInitiating(true);
+    try {
+      const res = await kycService.initiate();
+      if (res.success && res.data) {
+        if (res.data.alreadyVerified) {
+          setSuccessMsg('Your identity is already DigiLocker verified.');
+          return;
+        }
+        if (res.data.mode === 'DIGILOCKER_OAUTH' && res.data.authUrl) {
+          window.location.href = res.data.authUrl;
+          return;
+        }
+        setKycSession(res.data);
+        setVerifiedName(res.data.registeredName || user?.fullName || '');
+        setOtp(res.data.demoOtp || '482910');
+        setConsentAccepted(true);
+        setShowKycModal(true);
+      }
+    } catch (err: any) {
+      setError(
+        err.response?.data?.message || 'Unable to start DigiLocker KYC session.'
+      );
+    } finally {
+      setInitiating(false);
+    }
+  };
+
+  const handleVerifySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!kycSession?.sessionId) return;
+    setError(null);
+    setVerifying(true);
+    try {
+      const res = await kycService.verify({
+        sessionId: kycSession.sessionId,
+        consentAccepted,
+        otp,
+        verifiedName: verifiedName.trim() || undefined,
+      });
+      if (res.success && res.data) {
+        updateUser(res.data);
+        setShowKycModal(false);
+        setSuccessMsg(
+          'Citizen Identity attested via DigiLocker! Your Verified badge is now active across properties, transfers, and officer review queues.'
+        );
+      } else {
+        setError(res.message || 'Verification failed.');
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'DigiLocker verification failed.');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  if (loadingProfile) {
+    return <LoadingSpinner message="Loading profile & KYC status..." />;
+  }
+
+  return (
+    <div className="flex flex-col gap-gutter-lg max-w-4xl">
+      <header className="flex flex-col gap-1">
+        <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+          Citizen Profile &amp; DigiLocker e-KYC
+        </h1>
+        <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          Manage your account identity and DigiLocker attestation for trusted property verification and ownership transfers.
+        </p>
+      </header>
+
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl bg-soft-coral dark:bg-soft-coral/15 border border-on-soft-coral/35 px-gutter-md py-3 text-on-soft-coral dark:text-soft-coral font-body text-body-sm"
+        >
+          {error}
+        </div>
+      )}
+
+      {successMsg && (
+        <div
+          role="status"
+          className="rounded-xl bg-soft-sage/80 dark:bg-luminous-mint/15 border border-mint-emerald/40 px-gutter-md py-3 text-on-soft-sage dark:text-luminous-mint font-body text-body-sm"
+        >
+          {successMsg}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
+        {/* Account Profile Card */}
+        <section className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline p-gutter-lg flex flex-col gap-gutter-md">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-light-outline dark:border-dark-outline">
+            <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
+              Account Details
+            </h2>
+            <KycBadge verified={user?.isKycVerified} />
+          </div>
+
+          <div className="flex flex-col gap-3 text-sm">
+            <div>
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
+                Full Name
+              </span>
+              <span className="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface">
+                {user?.fullName}
+              </span>
+            </div>
+            <div>
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
+                Email Address
+              </span>
+              <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">
+                {user?.email}
+              </span>
+            </div>
+            <div>
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
+                Mobile Number
+              </span>
+              <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">
+                {user?.phone || 'Not provided'}
+              </span>
+            </div>
+            <div>
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
+                Governance Role
+              </span>
+              <span className="inline-flex mt-1 px-2.5 py-0.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-mono text-mono-sm text-deep-emerald dark:text-luminous-mint">
+                {user?.role}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* DigiLocker Verification Card */}
+        <section className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline p-gutter-lg flex flex-col justify-between gap-gutter-md">
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-full bg-soft-sage dark:bg-luminous-mint/15 text-deep-emerald dark:text-luminous-mint flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                  verified_user
+                </span>
+              </div>
+              <div>
+                <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
+                  Verify Citizen Identity via DigiLocker
+                </h2>
+                <p className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Zero-Storage SHA-256 Attestation • OAuth &amp; Sandbox Ready
+                </p>
+              </div>
+            </div>
+
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-2 leading-relaxed">
+              Linking DigiLocker attests your legal name and consent for land parcel registration, RFCTLARR compensation notices, and Seller/Buyer ownership transfers. GeoTrust stores only a non-reversible SHA-256 hash—never raw Aadhaar or PAN digits.
+            </p>
+          </div>
+
+          {user?.isKycVerified ? (
+            <div className="rounded-xl bg-soft-sage/60 dark:bg-luminous-mint/10 border border-mint-emerald/35 p-4 flex flex-col gap-1">
+              <div className="flex items-center gap-2 font-label text-label-md text-on-soft-sage dark:text-luminous-mint font-semibold">
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  check_circle
+                </span>
+                <span>Identity Verified ({user.kycProvider || 'DIGILOCKER_SANDBOX'})</span>
+              </div>
+              {user.kycVerifiedAt && (
+                <span className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Verified on {new Date(user.kycVerifiedAt).toLocaleString()}
+                </span>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={initiating}
+              onClick={handleStartDigiLocker}
+              className="w-full inline-flex items-center justify-center gap-2 px-gutter-lg py-3 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-lg shadow-sm hover:opacity-95 disabled:opacity-50 transition"
+            >
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                fingerprint
+              </span>
+              <span>
+                {initiating
+                  ? 'Connecting to DigiLocker...'
+                  : 'Verify Citizen Identity via DigiLocker'}
+              </span>
+            </button>
+          )}
+        </section>
+      </div>
+
+      {/* DigiLocker Consent + OTP Sandbox Modal */}
+      {showKycModal && kycSession && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="digilocker-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-forest-slate/70 backdrop-blur-sm"
+          onClick={() => !verifying && setShowKycModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-2xl p-gutter-lg flex flex-col gap-gutter-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <header className="flex items-start justify-between gap-2">
+              <div>
+                <span className="font-mono text-[11px] uppercase tracking-wider text-deep-emerald dark:text-luminous-mint font-semibold">
+                  DigiLocker Consent Gateway (Sandbox)
+                </span>
+                <h3
+                  id="digilocker-modal-title"
+                  className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface mt-0.5"
+                >
+                  Authorize Citizen Identity
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => !verifying && setShowKycModal(false)}
+                aria-label="Close DigiLocker modal"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface dark:hover:bg-dark-surface"
+              >
+                &times;
+              </button>
+            </header>
+
+            <div className="rounded-lg bg-soft-sage/50 dark:bg-luminous-mint/10 border border-mint-emerald/30 p-3 text-xs font-body text-light-on-surface dark:text-dark-on-surface">
+              OTP sent to registered mobile{' '}
+              <strong className="font-mono">{kycSession.maskedPhone}</strong>.
+              Sandbox Demo OTP:{' '}
+              <strong className="font-mono text-deep-emerald dark:text-luminous-mint">
+                {kycSession.demoOtp}
+              </strong>
+            </div>
+
+            <form onSubmit={handleVerifySubmit} className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <label className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Name as per DigiLocker Record
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={verifiedName}
+                  onChange={(e) => setVerifiedName(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-mint-emerald"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  6-Digit DigiLocker OTP *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={6}
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value)}
+                  placeholder="Enter 482910"
+                  className="w-full px-3.5 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-mint-emerald tracking-widest"
+                />
+              </div>
+
+              <label className="flex items-start gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={consentAccepted}
+                  onChange={(e) => setConsentAccepted(e.target.checked)}
+                  className="mt-0.5 accent-mint-emerald"
+                />
+                <span>{kycSession.consentPrompt}</span>
+              </label>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-light-outline dark:border-dark-outline">
+                <button
+                  type="button"
+                  disabled={verifying}
+                  onClick={() => setShowKycModal(false)}
+                  className="px-4 py-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant font-label text-xs text-light-on-surface-variant"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={verifying || !consentAccepted}
+                  className="px-5 py-2 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-xs font-semibold shadow-sm hover:opacity-95 disabled:opacity-50"
+                >
+                  {verifying ? 'Verifying...' : 'Complete e-KYC'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

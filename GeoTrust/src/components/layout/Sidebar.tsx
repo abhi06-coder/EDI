@@ -84,6 +84,22 @@ export const Sidebar: React.FC = () => {
                   </span>
                   <span>My Applications</span>
                 </NavLink>
+                {role === 'USER' && (
+                  <>
+                    <NavLink to="/transfers" className={linkClass}>
+                      <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                        swap_horiz
+                      </span>
+                      <span>Ownership Transfers</span>
+                    </NavLink>
+                    <NavLink to="/acquisitions" className={linkClass}>
+                      <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                        account_balance
+                      </span>
+                      <span>Govt Acquisitions</span>
+                    </NavLink>
+                  </>
+                )}
               </>
             )}
 
@@ -97,6 +113,18 @@ export const Sidebar: React.FC = () => {
                     fact_check
                   </span>
                   <span>Review Queue</span>
+                </NavLink>
+                <NavLink to="/transfers" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    swap_horiz
+                  </span>
+                  <span>Transfer Queue</span>
+                </NavLink>
+                <NavLink to="/acquisitions" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    account_balance
+                  </span>
+                  <span>Govt Acquisitions</span>
                 </NavLink>
               </>
             )}
@@ -120,6 +148,16 @@ export const Sidebar: React.FC = () => {
                 </NavLink>
               </>
             )}
+
+            <div className="w-full lg:pt-3 px-gutter-md font-label text-label-sm uppercase tracking-wider text-dark-on-surface-variant">
+              Identity
+            </div>
+            <NavLink to="/profile" className={linkClass}>
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                verified_user
+              </span>
+              <span>Profile &amp; DigiLocker</span>
+            </NavLink>
           </nav>
         </div>
       </div>

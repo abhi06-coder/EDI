@@ -39,3 +39,16 @@ export const markAsRead = async (req: AuthRequest, res: Response) => {
     return sendError(res, 'Internal server error', 500);
   }
 };
+
+export const markAllAsRead = async (req: AuthRequest, res: Response) => {
+  try {
+    await prisma.notification.updateMany({
+      where: { userId: req.user!.id, isRead: false },
+      data: { isRead: true },
+    });
+
+    return sendSuccess(res, 'All notifications marked as read');
+  } catch {
+    return sendError(res, 'Internal server error', 500);
+  }
+};

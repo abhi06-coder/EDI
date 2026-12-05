@@ -73,4 +73,16 @@ export const documentService = {
     const res = await api.delete<ApiResponse<null>>(`/documents/${id}`);
     return res.data;
   },
+
+  async reviewDocument(
+    id: string,
+    reviewStatus: 'ACCEPTED' | 'REJECTED' | 'UNDER_REVIEW',
+    reviewRemarks?: string
+  ) {
+    const res = await api.patch<ApiResponse<DocumentItem>>(
+      `/documents/${id}/review`,
+      { reviewStatus, reviewRemarks }
+    );
+    return res.data;
+  },
 };

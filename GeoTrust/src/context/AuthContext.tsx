@@ -7,6 +7,7 @@ interface AuthContextType {
   token: string | null;
   loading: boolean;
   login: (token: string, user: User) => void;
+  updateUser: (nextUser: User) => void;
   logout: () => Promise<void>;
   isAuthenticated: boolean;
 }
@@ -42,6 +43,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     localStorage.setItem('geotrust_user', JSON.stringify(newUser));
   };
 
+  const updateUser = (nextUser: User) => {
+    setUser(nextUser);
+    localStorage.setItem('geotrust_user', JSON.stringify(nextUser));
+  };
+
   const logout = async () => {
     try {
       await authService.logout();
@@ -62,6 +68,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         token,
         loading,
         login,
+        updateUser,
         logout,
         isAuthenticated: !!token && !!user,
       }}

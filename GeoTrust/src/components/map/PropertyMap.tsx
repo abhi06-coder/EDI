@@ -84,7 +84,7 @@ const INTERSECTION_SLICE_STYLE: L.PathOptions = {
   bubblingMouseEvents: true,
 };
 
-const MapLayerToggle: React.FC<{
+export const MapLayerToggle: React.FC<{
   mode: MapLayerMode;
   onChange: (mode: MapLayerMode) => void;
   showLabels: boolean;
@@ -153,7 +153,7 @@ const MapLayerToggle: React.FC<{
   </div>
 );
 
-const FullscreenToggleButton: React.FC<{
+export const FullscreenToggleButton: React.FC<{
   isFullscreen: boolean;
   onToggle: () => void;
 }> = ({ isFullscreen, onToggle }) => (
@@ -177,7 +177,7 @@ const FullscreenToggleButton: React.FC<{
   </button>
 );
 
-const MapTileLayers: React.FC<{ mode: MapLayerMode; showLabels: boolean }> = ({
+export const MapTileLayers: React.FC<{ mode: MapLayerMode; showLabels: boolean }> = ({
   mode,
   showLabels,
 }) => {
@@ -244,7 +244,7 @@ const MapUpdater: React.FC<{ center: [number, number]; zoom: number }> = ({
   return null;
 };
 
-const MapSizeInvalidator: React.FC<{ isFullscreen: boolean }> = ({ isFullscreen }) => {
+export const MapSizeInvalidator: React.FC<{ isFullscreen: boolean }> = ({ isFullscreen }) => {
   const map = useMap();
 
   useEffect(() => {

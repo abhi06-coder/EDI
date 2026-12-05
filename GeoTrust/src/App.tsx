@@ -15,6 +15,10 @@ import { OfficerDashboardPage } from './pages/OfficerDashboardPage';
 import { ReviewApplicationPage } from './pages/ReviewApplicationPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
+import { RoadCorridorPage } from './pages/RoadCorridorPage';
+import { AcquisitionPage } from './pages/AcquisitionPage';
+import { TransfersPage } from './pages/TransfersPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { LoadingSpinner } from './components/common/LoadingSpinner';
 import { GeoTrustChatbot } from './components/ai/GeoTrustChatbot';
 
@@ -102,6 +106,46 @@ export const App: React.FC = () => {
                 element={
                   <ProtectedRoute roles={['VERIFICATION_OFFICER', 'ADMIN']}>
                     <ReviewApplicationPage />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Road Alignment & RoW Corridor Analysis (legacy route preserved) */}
+              <Route
+                path="/roads"
+                element={
+                  <ProtectedRoute roles={['USER', 'VERIFICATION_OFFICER', 'ADMIN']}>
+                    <RoadCorridorPage />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Universal Government Land Acquisition & Compensation */}
+              <Route
+                path="/acquisitions"
+                element={
+                  <ProtectedRoute roles={['USER', 'VERIFICATION_OFFICER', 'ADMIN']}>
+                    <AcquisitionPage />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Ownership Transfer & Spatial Partitioning */}
+              <Route
+                path="/transfers"
+                element={
+                  <ProtectedRoute roles={['USER', 'VERIFICATION_OFFICER', 'ADMIN']}>
+                    <TransfersPage />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Profile & DigiLocker e-KYC */}
+              <Route
+                path="/profile"
+                element={
+                  <ProtectedRoute>
+                    <ProfilePage />
                   </ProtectedRoute>
                 }
               />

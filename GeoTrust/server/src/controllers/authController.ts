@@ -63,7 +63,11 @@ export const login = async (req: Request, res: Response) => {
         id: user.id,
         fullName: user.fullName,
         email: user.email,
+        phone: user.phone,
         role: user.role,
+        isKycVerified: user.isKycVerified,
+        kycProvider: user.kycProvider,
+        kycVerifiedAt: user.kycVerifiedAt,
       },
       accessToken: token,
     });
@@ -87,6 +91,10 @@ export const getMe = async (req: AuthRequest, res: Response) => {
         email: true,
         phone: true,
         role: true,
+        isActive: true,
+        isKycVerified: true,
+        kycProvider: true,
+        kycVerifiedAt: true,
         createdAt: true,
       },
     });

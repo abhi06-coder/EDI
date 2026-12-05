@@ -4,8 +4,10 @@ import {
   getDocumentById,
   viewDocumentFile,
   deleteDocument,
+  reviewDocument,
 } from '../controllers/documentController';
 import { authenticate } from '../middleware/auth';
+import { authorize } from '../middleware/authorize';
 import { upload } from '../middleware/upload';
 
 const router = Router();
@@ -17,6 +19,11 @@ router.post('/', upload.single('file'), uploadDocument);
 router.get('/:id/file', viewDocumentFile);
 router.get('/:id/download', viewDocumentFile);
 router.get('/:id', getDocumentById);
+router.patch(
+  '/:id/review',
+  authorize('VERIFICATION_OFFICER', 'ADMIN'),
+  reviewDocument
+);
 router.delete('/:id', deleteDocument);
 
 export default router;

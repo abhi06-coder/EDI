@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { propertyService } from '../services/propertyService';
 import { Property } from '../types';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { KycBadge } from '../components/common/KycBadge';
 import { PropertyMap } from '../components/map/PropertyMap';
 
 export const PropertiesPage: React.FC = () => {
@@ -297,9 +298,14 @@ export const PropertiesPage: React.FC = () => {
                     >
                       <td className="py-4 px-gutter-md">
                         <div className="flex flex-col gap-1">
-                          <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">
-                            {prop.surveyNumber}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">
+                              {prop.surveyNumber}
+                            </span>
+                            {prop.owner?.isKycVerified && (
+                              <KycBadge verified compact />
+                            )}
+                          </div>
                           {isDeletionPending && (
                             <span
                               title={prop.deletionReason || 'Awaiting verification officer review'}

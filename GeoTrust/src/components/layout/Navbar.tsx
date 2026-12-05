@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { GeoTrustLogo } from '../common/GeoTrustLogo';
+import { NotificationBell } from '../common/NotificationBell';
 
 export const Navbar: React.FC = () => {
   const { user, logout, isAuthenticated } = useAuth();
@@ -60,6 +61,7 @@ export const Navbar: React.FC = () => {
         <div className="flex items-center gap-gutter-sm md:gap-gutter-md shrink-0">
           {isAuthenticated ? (
             <>
+              <NotificationBell />
               <Link
                 to={dashboardPath}
                 className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-lg shadow-sm transition-transform duration-state-change hover:-translate-y-0.5"

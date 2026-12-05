@@ -112,7 +112,7 @@ export const getApplicationById = async (req: AuthRequest, res: Response) => {
       where: { id: req.params.id },
       include: {
         property: true,
-        applicant: { select: { fullName: true, email: true } },
+        applicant: { select: { fullName: true, email: true, isKycVerified: true } },
         assignedOfficer: { select: { fullName: true } },
         verificationRecords: {
           include: { officer: { select: { fullName: true } } },
@@ -127,6 +127,7 @@ export const getApplicationById = async (req: AuthRequest, res: Response) => {
                 documentType: true,
                 mimeType: true,
                 reviewStatus: true,
+                reviewRemarks: true,
                 uploadedAt: true,
               },
             },

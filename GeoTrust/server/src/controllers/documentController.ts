@@ -61,6 +61,7 @@ export const getDocumentById = async (req: AuthRequest, res: Response) => {
       fileName: doc.fileName,
       documentType: doc.documentType,
       reviewStatus: doc.reviewStatus,
+      reviewRemarks: doc.reviewRemarks,
       mimeType: doc.mimeType,
       uploadedAt: doc.uploadedAt,
     });
@@ -94,7 +95,23 @@ export const viewDocumentFile = async (req: AuthRequest, res: Response) => {
       );
     const isAdmin = req.user!.role === 'ADMIN';
 
+    let isTransferParticipant = false;
     if (!isOwner && !isAssignedOfficer && !isAdmin) {
+      const transfers = await prisma.ownershipTransfer.findMany({
+        where:
+          req.user!.role === 'VERIFICATION_OFFICER'
+            ? undefined
+            : { OR: [{ buyerId: req.user!.id }, { sellerId: req.user!.id }] },
+        select: { supportingDocIds: true },
+      });
+      isTransferParticipant = transfers.some(
+        (t) =>
+          Array.isArray(t.supportingDocIds) &&
+          t.supportingDocIds.includes(doc.id)
+      );
+    }
+
+    if (!isOwner && !isAssignedOfficer && !isAdmin && !isTransferParticipant) {
       return sendError(res, 'Access denied', 403);
     }
 
@@ -139,6 +156,68 @@ export const deleteDocument = async (req: AuthRequest, res: Response) => {
     return sendSuccess(res, 'Document deleted successfully');
   } catch (err) {
     console.error('deleteDocument error:', err);
+    return sendError(res, 'Internal server error', 500);
+  }
+};
+
+export const reviewDocument = async (req: AuthRequest, res: Response) => {
+  try {
+    const { reviewStatus, reviewRemarks } = req.body;
+    const validStatuses = ['ACCEPTED', 'REJECTED', 'UNDER_REVIEW'];
+
+    if (!validStatuses.includes(reviewStatus)) {
+      return sendError(
+        res,
+        `Invalid reviewStatus. Allowed: ${validStatuses.join(', ')}`,
+        400
+      );
+    }
+
+    const doc = await prisma.document.findUnique({
+      where: { id: req.params.id },
+      select: { id: true, fileName: true, uploadedById: true },
+    });
+    if (!doc) return sendError(res, 'Document not found', 404);
+
+    const remarksText =
+      typeof reviewRemarks === 'string' && reviewRemarks.trim().length > 0
+        ? reviewRemarks.trim()
+        : null;
+
+    const updated = await prisma.document.update({
+      where: { id: doc.id },
+      data: {
+        reviewStatus,
+        reviewRemarks: remarksText,
+      },
+      select: {
+        id: true,
+        fileName: true,
+        documentType: true,
+        mimeType: true,
+        reviewStatus: true,
+        reviewRemarks: true,
+        uploadedAt: true,
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        userId: req.user!.id,
+        action: 'REVIEW_DOCUMENT',
+        entityType: 'DOCUMENT',
+        entityId: doc.id,
+        details: {
+          fileName: doc.fileName,
+          reviewStatus,
+          reviewRemarks: remarksText,
+        },
+      },
+    });
+
+    return sendSuccess(res, `Document marked as ${reviewStatus}`, updated);
+  } catch (err) {
+    console.error('reviewDocument error:', err);
     return sendError(res, 'Internal server error', 500);
   }
 };
