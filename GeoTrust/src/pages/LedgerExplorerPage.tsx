@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ledgerService } from '../services/ledgerService';
+import { useAuth } from '../context/AuthContext';
 import { LedgerBlock, LedgerChainVerification } from '../types';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 
 export const LedgerExplorerPage: React.FC = () => {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQ = searchParams.get('q') || '';
 
@@ -83,15 +85,17 @@ export const LedgerExplorerPage: React.FC = () => {
             </span>
             <span>Permissioned SHA-256 Hash-Chain Ledger</span>
           </div>
-          <Link
-            to="/verify-land"
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/20 font-label text-xs text-white"
-          >
-            <span className="material-symbols-outlined text-sm" aria-hidden="true">
-              travel_explore
-            </span>
-            <span>Public Title &amp; ULPIN Portal</span>
-          </Link>
+          {user?.role === 'ADMIN' && (
+            <Link
+              to="/verify-land"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/20 font-label text-xs text-white"
+            >
+              <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                travel_explore
+              </span>
+              <span>Title &amp; ULPIN Registry</span>
+            </Link>
+          )}
         </div>
 
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-gutter-md">
@@ -272,14 +276,19 @@ export const LedgerExplorerPage: React.FC = () => {
                     <span className="block break-all">
                       0x{block.payloadHash.slice(0, 24)}...
                     </span>
-                    {block.ulpin && (
-                      <Link
-                        to={`/verify-land?q=${encodeURIComponent(block.ulpin)}`}
-                        className="inline-block mt-1 text-mint-emerald dark:text-luminous-mint hover:underline"
-                      >
-                        ULPIN: {block.ulpin} &rarr;
-                      </Link>
-                    )}
+                    {block.ulpin &&
+                      (user?.role === 'ADMIN' ? (
+                        <Link
+                          to={`/verify-land?q=${encodeURIComponent(block.ulpin)}`}
+                          className="inline-block mt-1 text-mint-emerald dark:text-luminous-mint hover:underline"
+                        >
+                          ULPIN: {block.ulpin} &rarr;
+                        </Link>
+                      ) : (
+                        <span className="inline-block mt-1 text-mint-emerald dark:text-luminous-mint">
+                          ULPIN: {block.ulpin}
+                        </span>
+                      ))}
                   </div>
                 </div>
               </article>

@@ -184,7 +184,7 @@ export const preCheckBuildingPermission = async (
       );
     }
 
-    return sendSuccess(res, 'AI FSI & UDCPR DCR pre-check complete', {
+    return sendSuccess(res, 'FSI & UDCPR DCR pre-check complete', {
       plotAreaSqm,
       isPropertyApproved,
       legalBlockers,
@@ -381,7 +381,7 @@ export const submitBuildingPermission = async (
           data: officers.map((o) => ({
             userId: o.id,
             title: 'New Bandhkam Parwanagi Application',
-            message: `Building permit ${permitNumber} (${parsed.projectTitle}) submitted for Survey ${property.surveyNumber}. AI Trust Score: ${aiScrutiny.trustScore}/100.`,
+            message: `Building permit ${permitNumber} (${parsed.projectTitle}) submitted for Survey ${property.surveyNumber}. Trust Score: ${aiScrutiny.trustScore}/100.`,
           })),
         });
       }

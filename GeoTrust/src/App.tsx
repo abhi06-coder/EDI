@@ -217,7 +217,14 @@ export const App: React.FC = () => {
                       </ProtectedRoute>
                     }
                   />
-                  <Route path="/verify-land" element={<PublicPortalPage />} />
+                  <Route
+                    path="/verify-land"
+                    element={
+                      <ProtectedRoute roles={['ADMIN']}>
+                        <PublicPortalPage />
+                      </ProtectedRoute>
+                    }
+                  />
                   <Route path="/ledger" element={<LedgerExplorerPage />} />
                   <Route
                     path="/profile"

@@ -736,3 +736,13 @@ export interface SanctionedRegistryResponse {
   };
   sanctions: SanctionedRegistryRecord[];
 }
+
+export interface PublicGovernanceStats {
+  totalParcels: number;
+  verifiedParcels: number;
+  totalAreaSqm: number;
+  bandhkamPermits: number;
+  sanctionedPermits: number;
+  activeAcquisitions: number;
+  ledgerBlocks: number;
+}

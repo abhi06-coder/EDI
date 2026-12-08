@@ -706,7 +706,7 @@ async function main() {
       proposedFsi: seededPermit.proposedFsi,
       aiTrustScore: 91,
     },
-    summary: `Bandhkam application BP-2026-40812 submitted for Survey 142/B-2 (AI Trust 91/100)`,
+    summary: `Bandhkam application BP-2026-40812 submitted for Survey 142/B-2 (Trust Score 91/100)`,
   });
 
   console.log('✅ Clean presentation seed applied successfully:');

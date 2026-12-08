@@ -27,7 +27,7 @@ const LOCALIZED_STRINGS: Record<
 > = {
   auto: {
     greeting:
-      'Namaste! I am **GeoTrust AI**. Ask me anything about satellite boundary marking, Guntha/Acre conversions, land documents (7/12), or application status in **English, मराठी, or हिंदी**.',
+      'Namaste! I am **GeoTrust Assistant**. Ask me anything about satellite boundary marking, Guntha/Acre conversions, 7/12 documents, Bandhkam Parwanagi, or your parcel status in **English, मराठी, or हिंदी**.',
     placeholder: 'Ask in English, मराठी, or हिंदी...',
     startersLabel: 'Quick Questions',
     starters: [
@@ -39,7 +39,7 @@ const LOCALIZED_STRINGS: Record<
   },
   en: {
     greeting:
-      'Hello! I am **GeoTrust AI**. How can I help with parcel registration, Esri satellite boundary drawing, 7/12 documents, or officer verification?',
+      'Hello! I am **GeoTrust Assistant**. How can I help with parcel registration, Esri satellite boundary drawing, 7/12 documents, Bandhkam FSI checks, or verification status?',
     placeholder: 'Type your GeoTrust question in English...',
     startersLabel: 'Suggested Topics',
     starters: [
@@ -51,7 +51,7 @@ const LOCALIZED_STRINGS: Record<
   },
   mr: {
     greeting:
-      'नमस्कार! मी **GeoTrust AI** आहे. सॅटेलाइट नकाशावर भूखंड नोंदणी, 7/12 उतारा कागदपत्रे, गुंठा-एकर क्षेत्रफळ किंवा अर्ज स्थितीबद्दल मराठीत प्रश्न विचारा.',
+      'नमस्कार! मी **GeoTrust सहाय्यक** आहे. सॅटेलाइट नकाशावर भूखंड नोंदणी, 7/12 उतारा कागदपत्रे, गुंठा-एकर क्षेत्रफळ किंवा बांधकाम परवानगीबद्दल मराठीत प्रश्न विचारा.',
     placeholder: 'मराठीत प्रश्न विचारा...',
     startersLabel: 'झटपट प्रश्न',
     starters: [
@@ -63,7 +63,7 @@ const LOCALIZED_STRINGS: Record<
   },
   hi: {
     greeting:
-      'नमस्ते! मैं **GeoTrust AI** हूँ। सैटेलाइट मैप पर प्लॉट पंजीकरण, 7/12 दस्तावेज़, एकड़-गुंठा रूपांतरण या सत्यापन प्रक्रिया के बारे में हिंदी में पूछें।',
+      'नमस्ते! मैं **GeoTrust सहायक** हूँ। सैटेलाइट मैप पर प्लॉट पंजीकरण, 7/12 दस्तावेज़, एकड़-गुंठा रूपांतरण या सत्यापन प्रक्रिया के बारे में हिंदी में पूछें।',
     placeholder: 'हिंदी में अपना प्रश्न लिखें...',
     startersLabel: 'त्वरित प्रश्न',
     starters: [
@@ -217,7 +217,7 @@ export const GeoTrustChatbot: React.FC = () => {
         },
       ]);
     } catch (err) {
-      console.error('GeoTrust AI chat error:', err);
+      console.error('GeoTrust chat error:', err);
       setMessages((prev) => [
         ...prev,
         {
@@ -228,7 +228,7 @@ export const GeoTrustChatbot: React.FC = () => {
               ? 'क्षमस्व, सर्व्हरशी संपर्क होऊ शकला नाही. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा.'
               : language === 'hi'
               ? 'क्षमा करें, सर्वर से संपर्क नहीं हो सका। कृपया कुछ देर बाद पुनः प्रयास करें।'
-              : 'Sorry, could not reach GeoTrust AI right now. Please try again in a moment.',
+              : 'Sorry, could not reach GeoTrust Assistant right now. Please try again in a moment.',
           isFallback: true,
         },
       ]);
@@ -243,11 +243,11 @@ export const GeoTrustChatbot: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-[1050] flex flex-col items-end">
+    <div className="fixed bottom-5 right-5 z-[1030] flex flex-col items-end">
       {/* Expandable Chat Drawer */}
       {isOpen && (
         <section
-          aria-label="GeoTrust AI Multilingual Assistant"
+          aria-label="GeoTrust Multilingual Assistant"
           className={`mb-3 w-[calc(100vw-2.5rem)] sm:w-[380px] h-[min(560px,calc(100vh-6.5rem))] rounded-2xl overflow-hidden border shadow-2xl backdrop-blur-xl flex flex-col transition-all ${
             isDark
               ? 'bg-dark-surface-container/95 border-dark-outline text-dark-on-surface'
@@ -263,12 +263,12 @@ export const GeoTrustChatbot: React.FC = () => {
                     className="material-symbols-outlined text-[18px] text-luminous-mint"
                     aria-hidden="true"
                   >
-                    auto_awesome
+                    support_agent
                   </span>
                 </div>
                 <div className="min-w-0">
                   <h2 className="font-headline text-sm font-semibold leading-tight truncate">
-                    GeoTrust AI Assistant
+                    GeoTrust Assistant
                   </h2>
                   <p className="font-mono text-[11px] text-white/75 truncate">
                     EN • मराठी • हिंदी GIS Guide
@@ -433,20 +433,24 @@ export const GeoTrustChatbot: React.FC = () => {
         </section>
       )}
 
-      {/* Floating Mint-Emerald Trigger Pill */}
+      {/* Compact Floating Mint-Emerald Trigger Icon */}
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
-        aria-label={isOpen ? 'Close GeoTrust AI Assistant' : 'Open GeoTrust AI Assistant'}
-        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-xs sm:text-label-sm font-semibold shadow-[0_10px_28px_-6px_rgba(16,185,129,0.55)] hover:-translate-y-0.5 transition-all"
+        aria-label={isOpen ? 'Close GeoTrust Assistant' : 'Open GeoTrust Assistant'}
+        title="GeoTrust Assistant • EN | मराठी | हिंदी"
+        className="relative w-12 h-12 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald inline-flex items-center justify-center shadow-[0_10px_28px_-6px_rgba(16,185,129,0.55)] hover:-translate-y-0.5 hover:scale-105 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-slate dark:focus-visible:ring-white"
       >
-        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-          {isOpen ? 'keyboard_arrow_down' : 'auto_awesome'}
+        <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+          {isOpen ? 'keyboard_arrow_down' : 'support_agent'}
         </span>
-        <span>
-          {isOpen ? 'Hide AI' : 'GeoTrust AI • EN | मराठी | हिंदी'}
-        </span>
+        {!isOpen && (
+          <span
+            className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-forest-slate dark:bg-dark-surface border-2 border-mint-emerald dark:border-luminous-mint"
+            aria-hidden="true"
+          />
+        )}
       </button>
     </div>
   );

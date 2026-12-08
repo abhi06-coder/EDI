@@ -288,12 +288,12 @@ export const getRecommendedOfficers = async (
           pendingCount,
           distanceKm,
           aiMatchScore,
-          aiRecommendationReason: `AI Recommended (${aiMatchScore}% Match) — ${reasons.join(' • ')}`,
+          aiRecommendationReason: `Recommended (${aiMatchScore}% Match) — ${reasons.join(' • ')}`,
         };
       })
       .sort((a, b) => b.aiMatchScore - a.aiMatchScore);
 
-    return sendSuccess(res, 'AI regional officer recommendations computed', {
+    return sendSuccess(res, 'Regional officer recommendations computed', {
       applicationId: app.id,
       parcelLocation: [
         app.property?.village,

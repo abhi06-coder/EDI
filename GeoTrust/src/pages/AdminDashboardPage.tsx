@@ -210,7 +210,7 @@ export const AdminDashboardPage: React.FC = () => {
           : prev
       );
       showToast(
-        `${applicationNumber} assigned via AI regional match.`,
+        `${applicationNumber} assigned via regional jurisdiction match.`,
         'success'
       );
     } catch (err: any) {
@@ -832,7 +832,7 @@ export const AdminDashboardPage: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             {loadingInspect && !inspectApp ? (
-              <LoadingSpinner message="Loading full application dossier & AI regional matches..." />
+              <LoadingSpinner message="Loading full application dossier & regional officer matches..." />
             ) : inspectApp ? (
               <>
                 <header className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-light-outline dark:border-dark-outline">
@@ -866,16 +866,16 @@ export const AdminDashboardPage: React.FC = () => {
                   </button>
                 </header>
 
-                {/* AI Regional Officer Recommendation Banner */}
+                {/* Regional Officer Recommendation Banner */}
                 {recommendations.length > 0 && (
                   <div className="rounded-xl bg-soft-sage/45 dark:bg-luminous-mint/10 border border-mint-emerald/40 p-4 flex flex-col gap-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <span className="font-label text-xs font-semibold text-deep-emerald dark:text-luminous-mint flex items-center gap-1">
                           <span className="material-symbols-outlined text-sm" aria-hidden="true">
-                            auto_awesome
+                            person_pin_circle
                           </span>
-                          AI Regional Officer Recommendation
+                          Regional Officer Recommendation
                         </span>
                         <p className="text-xs text-light-on-surface dark:text-dark-on-surface mt-0.5">
                           {recommendations[0].fullName} —{' '}
@@ -894,7 +894,7 @@ export const AdminDashboardPage: React.FC = () => {
                         }
                         className="px-4 py-2 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-xs font-semibold shadow-sm shrink-0"
                       >
-                        Assign AI-Recommended Officer
+                        Assign Recommended Officer
                       </button>
                     </div>
 

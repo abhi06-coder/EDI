@@ -444,7 +444,7 @@ export const AdminUsersPage: React.FC = () => {
                     Officer Jurisdiction Region
                   </strong>
                   <span className="text-light-on-surface-variant">
-                    Used by the AI Regional Officer Matching engine during assignment.
+                    Used by the Regional Officer Matching engine during assignment.
                   </span>
                 </div>
                 <div className="flex items-center gap-2">

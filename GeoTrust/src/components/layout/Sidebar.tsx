@@ -96,12 +96,6 @@ export const Sidebar: React.FC = () => {
                   </span>
                   <span>Govt Acquisitions</span>
                 </NavLink>
-                <NavLink to="/verify-land" className={linkClass}>
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    travel_explore
-                  </span>
-                  <span>Public Title Search</span>
-                </NavLink>
                 <NavLink to="/ledger" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     link
@@ -139,12 +133,6 @@ export const Sidebar: React.FC = () => {
                     account_balance
                   </span>
                   <span>Govt Acquisitions</span>
-                </NavLink>
-                <NavLink to="/verify-land" className={linkClass}>
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    travel_explore
-                  </span>
-                  <span>Public Title Search</span>
                 </NavLink>
                 <NavLink to="/ledger" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -194,7 +182,7 @@ export const Sidebar: React.FC = () => {
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     travel_explore
                   </span>
-                  <span>Public Title Search</span>
+                  <span>Title &amp; ULPIN Registry Search</span>
                 </NavLink>
                 <NavLink to="/ledger" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">

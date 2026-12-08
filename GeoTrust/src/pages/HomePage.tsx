@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { publicService } from '../services/publicService';
+import { PublicGovernanceStats } from '../types';
 
 const WORKFLOW_STEPS = [
   {
@@ -26,9 +28,39 @@ const WORKFLOW_STEPS = [
   },
 ];
 
+const FALLBACK_STATS: PublicGovernanceStats = {
+  totalParcels: 12,
+  verifiedParcels: 8,
+  totalAreaSqm: 84250,
+  bandhkamPermits: 6,
+  sanctionedPermits: 3,
+  activeAcquisitions: 2,
+  ledgerBlocks: 24,
+};
+
 export const HomePage: React.FC = () => {
   const { isAuthenticated, user } = useAuth();
   const [activeStep, setActiveStep] = useState(2);
+  const [stats, setStats] = useState<PublicGovernanceStats>(FALLBACK_STATS);
+  const [statsLive, setStatsLive] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    publicService
+      .getStats()
+      .then((res) => {
+        if (active && res.success && res.data) {
+          setStats(res.data);
+          setStatsLive(true);
+        }
+      })
+      .catch(() => {
+        // Retain fallback governance figures silently if API is waking up
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const dashboardPath =
     user?.role === 'VERIFICATION_OFFICER'
@@ -91,15 +123,6 @@ export const HomePage: React.FC = () => {
                   </Link>
                 </>
               )}
-              <Link
-                to="/verify-land"
-                className="inline-flex items-center justify-center gap-2 px-gutter-lg py-3.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-forest-slate dark:text-luminous-mint border border-mint-emerald/40 dark:border-luminous-mint/40 font-label text-label-lg transition-transform duration-state-change ease-state-change hover:-translate-y-0.5 hover:border-mint-emerald dark:hover:border-luminous-mint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint-emerald"
-              >
-                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                  travel_explore
-                </span>
-                <span>Public Title &amp; ULPIN Search</span>
-              </Link>
             </div>
           </div>
 
@@ -321,6 +344,161 @@ export const HomePage: React.FC = () => {
                 Multi-stage officer review audit trail from SUBMITTED to APPROVED or REJECTED.
               </p>
             </header>
+          </article>
+        </div>
+      </section>
+
+      {/* Live State Land Governance Metrics */}
+      <section className="max-w-7xl mx-auto w-full px-gutter-md md:px-page-margin py-gutter-lg">
+        <div className="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline p-gutter-lg md:p-gutter-xl shadow-sm flex flex-col gap-gutter-lg">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+              <span className="inline-flex items-center gap-2 font-label text-label-sm uppercase tracking-wider text-deep-emerald dark:text-luminous-mint">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    statsLive ? 'bg-mint-emerald animate-pulse' : 'bg-warm-gold'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{statsLive ? 'Live Registry Telemetry' : 'Platform Overview'}</span>
+              </span>
+              <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface mt-1">
+                Live State Land Governance Metrics
+              </h2>
+            </div>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Aggregate spatial, Bandhkam Parwanagi, acquisition &amp; blockchain ledger counts across GeoTrust.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
+            <div className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 flex flex-col gap-1">
+              <span className="font-label text-xs uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Total Land Parcels Mapped
+              </span>
+              <strong className="font-mono text-2xl font-bold text-deep-emerald dark:text-luminous-mint tabular-nums">
+                {stats.totalParcels.toLocaleString('en-IN')}
+              </strong>
+              <span className="font-body text-xs text-light-on-surface-variant">
+                Active GeoJSON WGS84 polygon claims
+              </span>
+            </div>
+
+            <div className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 flex flex-col gap-1">
+              <span className="font-label text-xs uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Verified &amp; ULPIN-Minted Plots
+              </span>
+              <strong className="font-mono text-2xl font-bold text-deep-emerald dark:text-luminous-mint tabular-nums">
+                {stats.verifiedParcels.toLocaleString('en-IN')}
+              </strong>
+              <span className="font-body text-xs text-light-on-surface-variant">
+                14-digit Bhu-Aadhaar spatial IDs issued
+              </span>
+            </div>
+
+            <div className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 flex flex-col gap-1">
+              <span className="font-label text-xs uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Total Surveyed Area
+              </span>
+              <strong className="font-mono text-xl font-bold text-deep-emerald dark:text-luminous-mint tabular-nums">
+                {Math.round(stats.totalAreaSqm).toLocaleString('en-IN')} sq.m
+              </strong>
+              <span className="font-mono text-xs text-light-on-surface-variant tabular-nums">
+                {(stats.totalAreaSqm / 4046.8564224).toFixed(2)} Acres mapped
+              </span>
+            </div>
+
+            <div className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 flex flex-col gap-1">
+              <span className="font-label text-xs uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Bandhkam Building Sanctions Issued
+              </span>
+              <strong className="font-mono text-2xl font-bold text-deep-emerald dark:text-luminous-mint tabular-nums">
+                {stats.sanctionedPermits.toLocaleString('en-IN')}{' '}
+                <span className="text-sm font-normal text-light-on-surface-variant">
+                  / {stats.bandhkamPermits} applications
+                </span>
+              </strong>
+              <span className="font-body text-xs text-light-on-surface-variant">
+                CC, Plinth &amp; Occupancy Certificates under UDCPR
+              </span>
+            </div>
+
+            <div className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 flex flex-col gap-1">
+              <span className="font-label text-xs uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Govt Acquisition Corridors Tracked
+              </span>
+              <strong className="font-mono text-2xl font-bold text-deep-emerald dark:text-luminous-mint tabular-nums">
+                {stats.activeAcquisitions.toLocaleString('en-IN')}
+              </strong>
+              <span className="font-body text-xs text-light-on-surface-variant">
+                RFCTLARR 2013 spatial compensation overlays
+              </span>
+            </div>
+
+            <div className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-4 flex flex-col gap-1">
+              <span className="font-label text-xs uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Tamper-Proof Blockchain Blocks
+              </span>
+              <strong className="font-mono text-2xl font-bold text-deep-emerald dark:text-luminous-mint tabular-nums">
+                {stats.ledgerBlocks.toLocaleString('en-IN')}
+              </strong>
+              <span className="font-body text-xs text-light-on-surface-variant">
+                Sequential SHA-256 hash-chain audit events
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Authoritative Governance Pillars */}
+      <section className="max-w-7xl mx-auto w-full px-gutter-md md:px-page-margin py-gutter-md">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+          <article className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-2">
+            <span className="material-symbols-outlined text-title-lg text-deep-emerald dark:text-luminous-mint" aria-hidden="true">
+              badge
+            </span>
+            <h3 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
+              Digital 7/12 &amp; Bhu-Aadhaar Registry
+            </h3>
+            <p className="font-body text-xs text-light-on-surface-variant leading-relaxed">
+              Every verified plot receives a deterministic 14-digit ULPIN minted from its WGS84 polygon centroid along with Khata, Class, and Chaturseem boundary records.
+            </p>
+          </article>
+
+          <article className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-2">
+            <span className="material-symbols-outlined text-title-lg text-deep-emerald dark:text-luminous-mint" aria-hidden="true">
+              apartment
+            </span>
+            <h3 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
+              UDCPR Bandhkam Parwanagi
+            </h3>
+            <p className="font-body text-xs text-light-on-surface-variant leading-relaxed">
+              Automated FSI, ground coverage, setback, and development fee scrutiny progressing cleanly from Commencement Certificate through Plinth Verification to QR Occupancy Certificate.
+            </p>
+          </article>
+
+          <article className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-2">
+            <span className="material-symbols-outlined text-title-lg text-deep-emerald dark:text-luminous-mint" aria-hidden="true">
+              account_balance
+            </span>
+            <h3 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
+              RFCTLARR 2013 Land Acquisition
+            </h3>
+            <p className="font-body text-xs text-light-on-surface-variant leading-relaxed">
+              Polygon &amp; corridor spatial intersection computes affected sq.m, statutory 100% solatium &amp; multipliers, officer ground verification, and landowner award tracking.
+            </p>
+          </article>
+
+          <article className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline p-5 flex flex-col gap-2">
+            <span className="material-symbols-outlined text-title-lg text-deep-emerald dark:text-luminous-mint" aria-hidden="true">
+              link
+            </span>
+            <h3 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
+              SHA-256 Tamper-Evident Audit Ledger
+            </h3>
+            <p className="font-body text-xs text-light-on-surface-variant leading-relaxed">
+              All deeds, encumbrance locks, sanctions, and acquisition awards anchor into an immutable SHA-256 permissioned hash-chain verifiable end-to-end.
+            </p>
           </article>
         </div>
       </section>

@@ -38,7 +38,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             <KycBadge verified={user?.isKycVerified} compact />
             <NotificationBell />
           </div>
-          <main className="flex-1 p-gutter-md md:px-gutter-xl md:pb-gutter-xl md:pt-3 pb-24 lg:pb-gutter-xl max-w-7xl w-full mx-auto min-w-0">
+          <main className="flex-1 p-gutter-md md:px-gutter-xl md:pt-3 pb-24 md:pb-24 lg:pb-24 max-w-7xl w-full mx-auto min-w-0">
             {children}
           </main>
         </div>

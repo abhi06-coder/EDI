@@ -377,7 +377,7 @@ export async function runAiBandhkamScrutiny(params: {
       | { inlineData: { mimeType: string; data: string } }
     > = [
       {
-        text: `You are GeoTrust AI Building Plan Scrutiny Engine (UDCPR India).
+        text: `You are the GeoTrust Building Plan Scrutiny Engine (UDCPR India).
 Evaluate this building permission dossier and attached PDFs/images.
 Return ONLY valid JSON matching:
 {

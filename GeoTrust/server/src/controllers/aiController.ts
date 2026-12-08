@@ -11,14 +11,14 @@ interface ChatHistoryItem {
   text: string;
 }
 
-const GEOTRUST_SYSTEM_INSTRUCTION = `You are GeoTrust AI, the official multilingual land governance, Bandhkam Parwanagi (Building Permission), and GIS assistant for GeoTrust.
+const GEOTRUST_SYSTEM_INSTRUCTION = `You are GeoTrust Assistant, the official multilingual land governance, Bandhkam Parwanagi (Building Permission), and GIS assistant for GeoTrust.
 
 PLATFORM OVERVIEW & ROLES:
-- GeoTrust digitizes land parcel registration (with 14-digit Bhu-Aadhaar ULPIN), satellite boundary mapping, Bandhkam Parwanagi (UDCPR Building Permission: Commencement Certificate -> Plinth Check -> Occupancy Certificate), Government Land Acquisition (RFCTLARR 2013), Encumbrance Locks (Bank Mortgage / Court Stay / Govt Freeze), and Public Title Verification.
+- GeoTrust digitizes land parcel registration (with 14-digit Bhu-Aadhaar ULPIN), satellite boundary mapping, Bandhkam Parwanagi (UDCPR Building Permission: Commencement Certificate -> Plinth Check -> Occupancy Certificate), Government Land Acquisition (RFCTLARR 2013), Encumbrance Locks (Bank Mortgage / Court Stay / Govt Freeze), and Blockchain Audit Verification.
 - Three user roles exist:
-  1. Citizen (USER): Registers land parcels, draws satellite boundaries, uploads 7/12 & deeds, applies for Bandhkam Parwanagi with AI FSI/DCR Pre-Check, views Govt Acquisition compensation, and searches Public ULPIN Title Registry.
-  2. Verification Officer (VERIFICATION_OFFICER): Inspects land parcels, runs technical Bandhkam scrutiny (AI Trust Score + DCR checklist), certifies Plinth/OC inspections, verifies Govt Acquisitions, and places/clears Encumbrance locks.
-  3. Admin (ADMIN): Oversees users & roles, creates/publishes Govt Acquisitions, and issues final Building Sanctions (Commencement Certificate / Occupancy Certificate).
+  1. Citizen (USER): Registers land parcels, draws satellite boundaries, uploads 7/12 & deeds, applies for Bandhkam Parwanagi with automated FSI/DCR Pre-Check, and views personal Govt Acquisition compensation.
+  2. Verification Officer (VERIFICATION_OFFICER): Inspects land parcels, runs technical Bandhkam scrutiny (Trust Score + DCR checklist), certifies Plinth/OC inspections, verifies Govt Acquisitions, and places/clears Encumbrance locks.
+  3. Admin (ADMIN): Oversees users & roles, creates/publishes Govt Acquisitions, issues final Building Sanctions (CC / OC), and audits the global Title & ULPIN Registry.
 
 HOW TO REGISTER A PARCEL (Add Property page):
 1. Enter Survey / Plot Number, Property Type (AGRICULTURAL, RESIDENTIAL, COMMERCIAL, INDUSTRIAL, MIXED_USE), Total Area & Area Unit, Physical Address, Village/Town, District, State, and optional GPS center coordinates (or click "Use Device GPS").
@@ -60,16 +60,40 @@ function buildLanguageDirective(language: ChatLanguage): string {
   }
 }
 
-async function resolveOptionalUserContext(req: Request): Promise<string> {
+interface UserChatSnapshot {
+  fullName: string;
+  role: string;
+  isKycVerified: boolean;
+  properties: Array<{
+    surveyNumber: string;
+    ulpin: string | null;
+    encumbranceStatus: string;
+    landUseType: string;
+    district: string;
+    applications: Array<{ applicationNumber: string; status: string }>;
+  }>;
+  permits: Array<{
+    permitNumber: string;
+    projectTitle: string;
+    proposedFsi: number;
+    permissibleFsi: number;
+    status: string;
+  }>;
+  acqNotifications: Array<{ title: string; message: string }>;
+}
+
+async function resolveOptionalUserContext(
+  req: Request
+): Promise<{ promptText: string; snapshot: UserChatSnapshot | null }> {
   try {
     const authHeader = req.headers.authorization;
     const secret = process.env.JWT_SECRET;
     if (!authHeader || !authHeader.startsWith('Bearer ') || !secret) {
-      return '';
+      return { promptText: '', snapshot: null };
     }
     const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, secret) as { userId?: string };
-    if (!decoded?.userId) return '';
+    if (!decoded?.userId) return { promptText: '', snapshot: null };
 
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },
@@ -80,7 +104,7 @@ async function resolveOptionalUserContext(req: Request): Promise<string> {
         isKycVerified: true,
       },
     });
-    if (!user) return '';
+    if (!user) return { promptText: '', snapshot: null };
 
     const [properties, permits, acqNotifications] = await Promise.all([
       prisma.property.findMany({
@@ -126,6 +150,15 @@ async function resolveOptionalUserContext(req: Request): Promise<string> {
       }),
     ]);
 
+    const snapshot: UserChatSnapshot = {
+      fullName: user.fullName,
+      role: user.role,
+      isKycVerified: Boolean(user.isKycVerified),
+      properties,
+      permits,
+      acqNotifications,
+    };
+
     const propSummary =
       properties.length > 0
         ? properties
@@ -155,71 +188,250 @@ async function resolveOptionalUserContext(req: Request): Promise<string> {
         ? acqNotifications.map((n) => `${n.title}: ${n.message}`).join(' | ')
         : 'None';
 
-    return `\nACTIVE USER CONTEXT:
+    return {
+      snapshot,
+      promptText: `\nACTIVE USER CONTEXT:
 - Logged in as: ${user.fullName} (Role: ${user.role}, DigiLocker KYC: ${
-      user.isKycVerified ? 'Verified' : 'Unverified'
-    })
+        user.isKycVerified ? 'Verified' : 'Unverified'
+      })
 - Live Parcels: ${propSummary}
 - Live Bandhkam Permits: ${permitSummary}
 - Acquisition Alerts: ${acqSummary}
-Use these real records when answering the user's questions about their parcels, ULPINs, FSI, encumbrances, or building permissions.`;
+Use these real records when answering the user's questions about their parcels, ULPINs, FSI, encumbrances, or building permissions.`,
+    };
   } catch {
-    return '';
+    return { promptText: '', snapshot: null };
   }
 }
 
-function getFallbackReply(message: string, language: ChatLanguage): string {
+function getFallbackReply(
+  message: string,
+  language: ChatLanguage,
+  snapshot: UserChatSnapshot | null
+): string {
   const lower = message.toLowerCase();
   const hasDevanagari = /[\u0900-\u097F]/.test(message);
   const looksMarathi =
     language === 'mr' ||
     (language === 'auto' &&
       hasDevanagari &&
-      /(आहे|नाही|कसे|करावे|लागतात|कोणती|उतारा|माझा|माझी|गुंठे|नकाशा)/.test(message));
+      /(आहे|नाही|कसे|करावे|लागतात|कोणती|उतारा|माझा|माझी|गुंठे|नकाशा|बांधकाम|परवानगी)/.test(
+        message
+      ));
   const looksHindi =
     language === 'hi' || (language === 'auto' && hasDevanagari && !looksMarathi);
 
+  const asksAboutPersonalRecords =
+    /(my |parcel|plot|ulpin|status|encumbrance|application|survey|खतौनी|उतारा|माझा|माझी|माझे|स्टेटस|भूखंड|प्लॉट)/.test(
+      lower
+    );
+  const asksAboutBandhkam =
+    /(bandhkam|fsi|dcr|building|permit|setback|plinth|occupancy|commencement|बांधकाम|परवानगी|भवन|नक्शा)/.test(
+      lower
+    );
+  const asksAboutAcquisition =
+    /(acqui|compen|rfctlarr|solatium|corridor|भूसंपादन|मुआवजा|अधिग्रहण)/.test(lower);
+  const asksAboutRedBoundary =
+    /(red|overlap|encroach|crimson|लाल|सीमा|ओव्हरलॅप)/.test(lower);
+  const asksAboutConversion =
+    /(guntha|acre|hectare|sq|convert|गुंठ|एकर|एकड़|क्षेत्रफळ)/.test(lower);
+
   if (looksMarathi) {
+    const lines = ['**GeoTrust सहाय्यक**', ''];
+    if (snapshot && asksAboutPersonalRecords) {
+      lines.push(
+        `नमस्कार **${snapshot.fullName}** (${snapshot.role}) — DigiLocker KYC: **${
+          snapshot.isKycVerified ? 'सत्यापित ✓' : 'प्रलंबित'
+        }**`
+      );
+      if (snapshot.properties.length > 0) {
+        lines.push('**तुमचे नोंदणीकृत भूखंड (Live):**');
+        snapshot.properties.slice(0, 4).forEach((p) => {
+          lines.push(
+            `- Survey **${p.surveyNumber}** (${p.district}) • ULPIN: \`${
+              p.ulpin || 'Pending'
+            }\` • बोजा: **${p.encumbranceStatus}** • स्थिती: **${
+              p.applications[0]?.status || 'REGISTERED'
+            }**`
+          );
+        });
+      } else {
+        lines.push('- सध्या कोणताही भूखंड नोंदवलेला नाही. *Add Property* मधून नवीन प्लॉट जोडा.');
+      }
+      if (snapshot.permits.length > 0) {
+        lines.push('**बांधकाम परवानगी अर्ज:**');
+        snapshot.permits.slice(0, 3).forEach((b) => {
+          lines.push(
+            `- **${b.permitNumber}** (${b.projectTitle}) • FSI ${b.proposedFsi}/${b.permissibleFsi} • स्थिती: **${b.status}**`
+          );
+        });
+      }
+      return lines.join('\n');
+    }
+
+    if (asksAboutBandhkam) {
+      return [
+        '**बांधकाम परवानगी (UDCPR Bandhkam Parwanagi)**',
+        '- **पात्रता:** मंजूर भूखंड, **CLEAR** बोजा स्थिती (Bank Mortgage / Court Stay / Govt Freeze नसलेला) आणि NA जमीन प्रकार आवश्यक.',
+        '- **FSI व सेटबॅक प्री-चेक:** प्लॉट क्षेत्रफळ व रस्त्याच्या रुंदीनुसार परवानगीयोग्य FSI (1.1 ते 2.0+) तपासून अर्ज सबमिट करा.',
+        '- **टप्पे:** *SUBMITTED* -> *OFFICER_RECOMMENDED* -> *Commencement Certificate (CC)* -> *Plinth Inspection* -> *QR Occupancy Certificate (OC)*.',
+      ].join('\n');
+    }
+
+    if (asksAboutRedBoundary) {
+      return [
+        '**सीमा लाल (Crimson Red) का दिसते?**',
+        '- तुमचा कोपरा किंवा प्लॉट सीमा आधीपासून नोंदवलेल्या भूखंडाच्या आत किंवा **1 मीटरच्या आत** आल्यास Turf.js तपासणी सीमा लाल दाखवते.',
+        '- लाल कोपऱ्याचे मार्कर ड्रॅग करून मोकळ्या जागेवर नेल्यास नोंदणी सुरू करता येते.',
+      ].join('\n');
+    }
+
     return [
-      '**GeoTrust AI सहाय्यक (ऑफलाइन मार्गदर्शन मोड)**',
-      '',
-      'सध्या AI सेवेची मर्यादा किंवा कनेक्शन अडचण असल्यामुळे खालील मुख्य माहिती देत आहे:',
+      '**GeoTrust सहाय्यक — झटपट मार्गदर्शन**',
       '- **नवीन प्लॉट नोंदणी:** *Add Property* पेजवर Survey No., क्षेत्रफळ व पत्ता भरा आणि सॅटेलाइट नकाशावर किमान 3 कोपरे मार्क करा.',
-      '- **लाल सीमा (Red Boundary):** तुमचा कोपरा किंवा सीमा आधीच नोंदवलेल्या भूखंडाच्या आत किंवा 1 मीटरच्या आत आल्यास सीमा लाल होते आणि ड्युप्लिकेट नोंदणी थांबवली जाते.',
-      '- **आवश्यक कागदपत्रे:** 7/12 उतारा, प्रॉपर्टी कार्ड / नकाशा, खरेदीखत (Sale Deed) आणि ओळखपत्र.',
-      '- **एकर व गुंठा रूपांतरण:** **1 एकर = 40 गुंठे** आणि **1 गुंठा = 1,011.71 चौ.मी.**',
+      '- **आवश्यक कागदपत्रे:** **7/12 उतारा**, **प्रॉपर्टी कार्ड / नकाशा**, **खरेदीखत (Sale Deed)** व ओळखपत्र.',
+      '- **क्षेत्रफळ रूपांतरण:** **1 एकर = 40 गुंठे** आणि **1 गुंठा = 1,011.71 चौ.मी.**',
+      '- **बांधकाम परवानगी:** *Building Permissions* मधून CC, Plinth Check आणि QR OC मिळवा.',
     ].join('\n');
   }
 
   if (looksHindi) {
+    const lines = ['**GeoTrust सहायक**', ''];
+    if (snapshot && asksAboutPersonalRecords) {
+      lines.push(
+        `नमस्ते **${snapshot.fullName}** (${snapshot.role}) — DigiLocker KYC: **${
+          snapshot.isKycVerified ? 'सत्यापित ✓' : 'लंबित'
+        }**`
+      );
+      if (snapshot.properties.length > 0) {
+        lines.push('**आपके पंजीकृत भूखंड (Live):**');
+        snapshot.properties.slice(0, 4).forEach((p) => {
+          lines.push(
+            `- Survey **${p.surveyNumber}** (${p.district}) • ULPIN: \`${
+              p.ulpin || 'Pending'
+            }\` • भार (Encumbrance): **${p.encumbranceStatus}** • स्थिति: **${
+              p.applications[0]?.status || 'REGISTERED'
+            }**`
+          );
+        });
+      } else {
+        lines.push('- अभी कोई भूखंड पंजीकृत नहीं है। *Add Property* से नया प्लॉट दर्ज करें।');
+      }
+      if (snapshot.permits.length > 0) {
+        lines.push('**भवन निर्माण अनुमति (Bandhkam) आवेदन:**');
+        snapshot.permits.slice(0, 3).forEach((b) => {
+          lines.push(
+            `- **${b.permitNumber}** (${b.projectTitle}) • FSI ${b.proposedFsi}/${b.permissibleFsi} • स्थिति: **${b.status}**`
+          );
+        });
+      }
+      return lines.join('\n');
+    }
+
+    if (asksAboutBandhkam) {
+      return [
+        '**भवन निर्माण अनुमति (UDCPR Bandhkam Parwanagi)**',
+        '- **पात्रता:** सत्यापित भूखंड, **CLEAR** भार स्थिति (कोई बैंक मॉर्टगेज या कोर्ट स्टे नहीं) और NA भूमि उपयोग आवश्यक है।',
+        '- **FSI और सेटबैक प्री-चेक:** सड़क की चौड़ाई और प्लॉट क्षेत्र के आधार पर अनुमेय FSI की जांच करके आवेदन जमा करें।',
+        '- **चरण:** *SUBMITTED* -> *OFFICER_RECOMMENDED* -> *Commencement Certificate (CC)* -> *Plinth Check* -> *QR Occupancy Certificate (OC)*।',
+      ].join('\n');
+    }
+
+    if (asksAboutRedBoundary) {
+      return [
+        '**सीमा लाल (Crimson Red) क्यों होती है?**',
+        '- यदि आपका कोई कोना या सीमा पहले से पंजीकृत ज़मीन के अंदर या **1 मीटर** के भीतर आती है, तो वह लाल हो जाती है और डुप्लीकेट पंजीकरण रोक दिया जाता है।',
+        '- लाल हैंडल को खाली क्षेत्र में ड्रैग करके इसे ठीक करें।',
+      ].join('\n');
+    }
+
     return [
-      '**GeoTrust AI सहायक (ऑफ़लाइन मार्गदर्शन मोड)**',
-      '',
-      'अभी AI सेवा की सीमा या कनेक्शन के कारण यह त्वरित मार्गदर्शन उपलब्ध है:',
-      '- **नया प्लॉट पंजीकरण:** *Add Property* पेज पर Survey No., क्षेत्रफल और पता भरें, तथा सैटेलाइट मैप पर कम से कम 3 कोने चुनें।',
-      '- **लाल सीमा (Red Boundary):** यदि आपका कोई कोना या सीमा पहले से पंजीकृत ज़मीन के अंदर या 1 मीटर के दायरे में आती है, तो वह लाल हो जाती है और डुप्लीकेट पंजीकरण रोक दिया जाता है।',
-      '- **आवश्यक दस्तावेज़:** 7/12 खतौनी/उतारा, प्रॉपर्टी कार्ड / सर्वे मैप, सेल डीड और पहचान पत्र।',
-      '- **एकड़ से गुंठा रूपांतरण:** **1 एकड़ = 40 गुंठा** और **1 गुंठा = 1,011.71 वर्ग मीटर**।',
+      '**GeoTrust सहायक — त्वरित मार्गदर्शन**',
+      '- **नया प्लॉट पंजीकरण:** *Add Property* पर Survey No., क्षेत्रफल और पता भरें तथा सैटेलाइट मैप पर कम से कम 3 कोने चुनें।',
+      '- **आवश्यक दस्तावेज़:** **7/12 खतौनी/उतारा**, **प्रॉपर्टी कार्ड / सर्वे मैप**, **सेल डीड** और पहचान पत्र।',
+      '- **क्षेत्रफल रूपांतरण:** **1 एकड़ = 40 गुंठा** और **1 गुंठा = 1,011.71 वर्ग मीटर**।',
+      '- **बांधकाम परवानगी:** *Building Permissions* से FSI प्री-चेक, CC और QR OC प्राप्त करें।',
     ].join('\n');
   }
 
-  if (lower.includes('red') || lower.includes('overlap') || lower.includes('encroach')) {
+  if (snapshot && asksAboutPersonalRecords) {
+    const lines = [
+      `**GeoTrust Account Summary — ${snapshot.fullName}** (${snapshot.role})`,
+      `- **DigiLocker e-KYC:** ${
+        snapshot.isKycVerified
+          ? 'Verified ✓'
+          : 'Not yet verified (complete under Profile & DigiLocker)'
+      }`,
+    ];
+    if (snapshot.properties.length > 0) {
+      lines.push('- **Registered Parcels:**');
+      snapshot.properties.slice(0, 4).forEach((p) => {
+        lines.push(
+          `  - Survey **${p.surveyNumber}** (${p.district}) • ULPIN: \`${
+            p.ulpin || 'Pending Officer Approval'
+          }\` • Encumbrance: **${p.encumbranceStatus}** • Verification: **${
+            p.applications[0]?.status || 'REGISTERED'
+          }**`
+        );
+      });
+    } else {
+      lines.push(
+        '- **Parcels:** No parcels registered yet. Use **+ Add Property** to draw your boundary and submit.'
+      );
+    }
+    if (snapshot.permits.length > 0) {
+      lines.push('- **Bandhkam Building Permits:**');
+      snapshot.permits.slice(0, 3).forEach((b) => {
+        lines.push(
+          `  - **${b.permitNumber}** — ${b.projectTitle} (FSI ${b.proposedFsi}/${b.permissibleFsi}, Status: **${b.status}**)`
+        );
+      });
+    }
+    return lines.join('\n');
+  }
+
+  if (asksAboutBandhkam) {
+    return [
+      '**UDCPR Bandhkam Parwanagi (Building Permission) Guide**',
+      '- **Pre-requisites:** Parcel must have an **APPROVED** verification status, **CLEAR** encumbrance (no Bank Mortgage / Court Stay / Govt Freeze), and compliant NA land-use.',
+      '- **Automated DCR Pre-Check:** Run the instant FSI, ground coverage, setback, and development fee check on *Building Permissions* before submitting.',
+      '- **Stages:** `SUBMITTED` -> Officer Technical Scrutiny (`OFFICER_RECOMMENDED`) -> Admin issues **Commencement Certificate (CC)** -> Officer certifies **Plinth Verification** -> Final **QR Occupancy Certificate (OC)**.',
+    ].join('\n');
+  }
+
+  if (asksAboutAcquisition) {
+    return [
+      '**RFCTLARR 2013 Government Land Acquisition Workflow**',
+      '- **Creation & Verification:** Admins map acquisition corridors/polygons (`PROPOSED`), Verification Officers perform field audits (`OFFICER_VERIFIED` / `DISCREPANCY_FLAGGED`), and Admins publish final awards (`AWARD_PUBLISHED`).',
+      '- **Compensation Formula:** Affected sq.m × Rate/sq.m × Rural/Urban Multiplier + **100% Statutory Solatium**.',
+      '- **Citizen View:** Citizens strictly see only their own impacted parcels and can file acceptance or dispute claims under *Govt Acquisitions*.',
+    ].join('\n');
+  }
+
+  if (asksAboutRedBoundary) {
     return [
       '**Why Boundaries Turn Crimson Red**',
-      '- Existing registered plots appear in **amber** on the satellite map.',
-      '- GeoTrust checks every placed or dragged corner with Turf.js (`booleanPointInPolygon` + 1m proximity and polygon overlap checks).',
-      '- If a corner lands inside/within 1m of an existing parcel or polygons intersect, your boundary turns **red** and registration is blocked until you drag the red handle(s) clear.',
+      '- GeoTrust validates placed or dragged polygon corners server-side and client-side with Turf.js spatial checks (point-in-polygon, 1m proximity, and polygon overlap).',
+      '- If your corner lands inside or within **1 meter** of an existing claim, your polygon highlights in **crimson red** and submission is blocked until you adjust the handles clear of the overlap.',
+    ].join('\n');
+  }
+
+  if (asksAboutConversion) {
+    return [
+      '**WGS84 Land Area Conversions**',
+      '- **1 Acre** = **40 Guntha** = **4,046.86 sq.m** = **43,560 sq.ft**',
+      '- **1 Guntha** = **1,011.71 sq.m** = **1,089 sq.ft**',
+      '- **1 Hectare** = **10,000 sq.m** ≈ **2.471 Acres** ≈ **98.84 Guntha**',
+      '- GeoTrust automatically computes exact geodesic polygon area as you place or drag corners on the map.',
     ].join('\n');
   }
 
   return [
-    '**GeoTrust AI Assistant (Quick Reference Mode)**',
-    '',
-    'The live AI service is temporarily unavailable or unconfigured, so here is a quick summary:',
-    '- **Parcel Registration:** Open *Add Property*, enter Survey No., Type & Address, then mark at least **3 corners** on the Esri Satellite Map (drag handles freely or use Fullscreen).',
-    '- **Area Units:** GeoTrust auto-converts WGS84 area (**1 Acre = 40 Guntha**, **1 Guntha = 1,011.71 sq.m**).',
-    '- **Documents:** Upload your **7/12 Extract (Satbara)**, **Ownership / Sale Deed**, **Tax Receipt**, or **Survey Map** when submitting a verification application.',
-    '- **Deletion Requests:** Citizens submit a deletion reason on *Properties*; a Verification Officer reviews and approves/rejects it.',
+    '**GeoTrust Assistant — Quick Guide**',
+    '- **Parcel Registration:** Open *+ Add Property*, enter Survey No., Type & Address, mark at least **3 corners** on the Esri Satellite Map, and attach your **7/12 Extract** or **Sale Deed**.',
+    '- **Bandhkam Parwanagi:** Use *Building Permissions* for automated UDCPR FSI/setback checks, Commencement Certificates (CC), Plinth checks, and QR Occupancy Certificates (OC).',
+    '- **Area Units:** **1 Acre = 40 Guntha** (**1 Guntha = 1,011.71 sq.m**).',
+    '- **Audit & Verification:** Every verification, encumbrance lock, and sanction is sealed into our **SHA-256 Blockchain Ledger** and verified parcels receive a 14-digit **Bhu-Aadhaar ULPIN**.',
   ].join('\n');
 }
 
@@ -237,12 +449,13 @@ export const chatWithAssistant = async (req: Request, res: Response) => {
 
     const trimmedMessage = message.trim().slice(0, 2000);
     const selectedLanguage = normalizeLanguage(language);
+    const { promptText: userContext, snapshot } = await resolveOptionalUserContext(req);
     const apiKey = process.env.GEMINI_API_KEY?.trim();
 
     if (!apiKey) {
       return res.json({
         success: true,
-        reply: getFallbackReply(trimmedMessage, selectedLanguage),
+        reply: getFallbackReply(trimmedMessage, selectedLanguage, snapshot),
         fallback: true,
       });
     }
@@ -265,7 +478,6 @@ export const chatWithAssistant = async (req: Request, res: Response) => {
           }))
       : [];
 
-    const userContext = await resolveOptionalUserContext(req);
     const systemInstruction = `${GEOTRUST_SYSTEM_INSTRUCTION}\n\n${buildLanguageDirective(
       selectedLanguage
     )}${userContext}`;
@@ -283,8 +495,9 @@ export const chatWithAssistant = async (req: Request, res: Response) => {
 
     const ai = new GoogleGenAI({ apiKey });
     const candidateModels = [
-      process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash',
+      ...(process.env.GEMINI_MODEL?.trim() ? [process.env.GEMINI_MODEL.trim()] : []),
       'gemini-2.5-flash',
+      'gemini-2.0-flash',
     ];
 
     let replyText = '';
@@ -302,13 +515,12 @@ export const chatWithAssistant = async (req: Request, res: Response) => {
           },
         });
 
-        replyText = response.text?.trim() || '';
+        replyText = (typeof response.text === 'string' ? response.text : '')?.trim() || '';
         if (replyText) break;
       } catch (modelErr: any) {
         lastError = modelErr;
         const msg = String(modelErr?.message || '').toLowerCase();
         const status = modelErr?.status;
-        // Retry with fallback model only if the primary model ID is not found/unsupported
         if (status === 404 || msg.includes('not found') || msg.includes('not supported')) {
           continue;
         }
@@ -318,11 +530,11 @@ export const chatWithAssistant = async (req: Request, res: Response) => {
 
     if (!replyText) {
       if (lastError) {
-        console.warn('Gemini generateContent fallback activated:', lastError);
+        console.warn('Assistant fallback responder activated:', lastError);
       }
       return res.json({
         success: true,
-        reply: getFallbackReply(trimmedMessage, selectedLanguage),
+        reply: getFallbackReply(trimmedMessage, selectedLanguage, snapshot),
         fallback: true,
       });
     }
@@ -336,9 +548,13 @@ export const chatWithAssistant = async (req: Request, res: Response) => {
     console.error('chatWithAssistant error:', err);
     const lang = normalizeLanguage(req.body?.language);
     const msg = typeof req.body?.message === 'string' ? req.body.message : '';
+    const { snapshot } = await resolveOptionalUserContext(req).catch(() => ({
+      promptText: '',
+      snapshot: null,
+    }));
     return res.json({
       success: true,
-      reply: getFallbackReply(msg, lang),
+      reply: getFallbackReply(msg, lang, snapshot),
       fallback: true,
     });
   }

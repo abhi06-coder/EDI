@@ -435,12 +435,12 @@ export const BuildingPermissionsPage: React.FC = () => {
         const normalized = normalizePreCheckResult(res.data);
         setPreCheck(normalized);
         showToast(
-          `AI DCR Pre-Check completed (Trust Score: ${normalized.aiScrutinyReport.trustScore}/100).`,
+          `DCR Pre-Check completed (Trust Score: ${normalized.aiScrutinyReport.trustScore}/100).`,
           normalized.dcrComplianceReport.overallDcrPassed ? 'success' : 'warning'
         );
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to run AI DCR pre-check.');
+      setError(err.response?.data?.message || 'Failed to run DCR pre-check.');
     } finally {
       setRunningPreCheck(false);
     }
@@ -618,7 +618,7 @@ export const BuildingPermissionsPage: React.FC = () => {
             <span className="material-symbols-outlined text-body-md" aria-hidden="true">
               apartment
             </span>
-            <span>UDCPR Bandhkam Parwanagi • AI DCR Scrutiny</span>
+            <span>UDCPR Bandhkam Parwanagi • Automated DCR Scrutiny</span>
           </div>
           <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
             {isOfficer
@@ -629,9 +629,9 @@ export const BuildingPermissionsPage: React.FC = () => {
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
             {isCitizen
-              ? 'Run AI FSI & Setback Pre-Checks, apply for Commencement Certificates (CC), request Plinth inspections, and download QR Occupancy Certificates (OC).'
+              ? 'Run FSI & Setback Pre-Checks, apply for Commencement Certificates (CC), request Plinth inspections, and download QR Occupancy Certificates (OC).'
               : isOfficer
-              ? 'Review AI document scrutiny scores, verify architectural plans, recommend sanction, and certify Plinth & OC site inspections.'
+              ? 'Review technical document scrutiny scores, verify architectural plans, recommend sanction, and certify Plinth & OC site inspections.'
               : 'Issue official Commencement Certificates (CC) and final Occupancy Certificates (OC) for Officer-recommended plans.'}
           </p>
         </div>
@@ -932,15 +932,15 @@ export const BuildingPermissionsPage: React.FC = () => {
                 </label>
               </div>
 
-              {/* AI FSI & DCR Pre-Check Runner + Results */}
+              {/* Automated FSI & DCR Pre-Check Runner + Results */}
               <div className="rounded-xl bg-soft-sage/35 dark:bg-luminous-mint/5 border border-mint-emerald/35 p-4 flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
-                      AI FSI &amp; UDCPR DCR Feasibility Pre-Check
+                      FSI &amp; UDCPR DCR Feasibility Pre-Check
                     </h3>
                     <p className="font-body text-xs text-light-on-surface-variant">
-                      Instant check for permissible FSI, setbacks, development charges, and AI recommendations.
+                      Instant check for permissible FSI, setbacks, development charges, and automated recommendations.
                     </p>
                   </div>
                   <button
@@ -950,12 +950,12 @@ export const BuildingPermissionsPage: React.FC = () => {
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-forest-slate dark:bg-luminous-mint text-on-forest-slate dark:text-on-luminous-mint font-label text-xs font-semibold disabled:opacity-45"
                   >
                     <span className="material-symbols-outlined text-sm" aria-hidden="true">
-                      auto_awesome
+                      rule_settings
                     </span>
                     <span>
                       {runningPreCheck
-                        ? 'Running AI DCR Check...'
-                        : 'Run AI FSI & DCR Pre-Check'}
+                        ? 'Running DCR Check...'
+                        : 'Run FSI & DCR Pre-Check'}
                     </span>
                   </button>
                 </div>
@@ -1017,7 +1017,7 @@ export const BuildingPermissionsPage: React.FC = () => {
 
                       <div className="rounded-lg bg-light-surface-container dark:bg-dark-surface p-3 border border-light-outline">
                         <span className="text-light-on-surface-variant block">
-                          AI Trust &amp; Compliance Score
+                          Compliance &amp; Trust Score
                         </span>
                         <strong className="text-base text-deep-emerald dark:text-luminous-mint">
                           {preCheck.aiScrutinyReport?.trustScore ?? 0} / 100 (
@@ -1048,7 +1048,7 @@ export const BuildingPermissionsPage: React.FC = () => {
                     {Array.isArray(preCheck.aiScrutinyReport?.recommendations) &&
                       preCheck.aiScrutinyReport.recommendations.length > 0 && (
                         <p className="text-xs text-light-on-surface dark:text-dark-on-surface">
-                          <strong>AI Advice:</strong>{' '}
+                          <strong>Automated Advice:</strong>{' '}
                           {preCheck.aiScrutinyReport.recommendations.join(' • ')}
                         </p>
                       )}
@@ -1152,7 +1152,7 @@ export const BuildingPermissionsPage: React.FC = () => {
                   className="px-6 py-3 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-lg shadow-sm disabled:opacity-50"
                 >
                   {submitting
-                    ? 'Running AI Scrutiny & Submitting...'
+                    ? 'Running Technical Scrutiny & Submitting...'
                     : 'Submit Bandhkam Parwanagi Application'}
                 </button>
               </div>
@@ -1312,9 +1312,9 @@ export const BuildingPermissionsPage: React.FC = () => {
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-label font-semibold text-deep-emerald dark:text-luminous-mint flex items-center gap-1">
                           <span className="material-symbols-outlined text-sm" aria-hidden="true">
-                            auto_awesome
+                            verified_user
                           </span>
-                          AI Scrutiny &amp; Risk Score
+                          Technical Scrutiny &amp; Risk Score
                         </span>
                         <span
                           className={`px-2.5 py-0.5 rounded-full font-mono text-[11px] font-bold ${

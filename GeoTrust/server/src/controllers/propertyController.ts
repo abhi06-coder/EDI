@@ -12,12 +12,14 @@ import { mintUlpinFromCentroid } from '../utils/ulpin';
 import { appendLedgerBlock } from '../services/blockchainService';
 
 async function loadActiveParcelBoundaries(
-  excludePropertyId?: string
+  excludePropertyId?: string,
+  ownerIdOnly?: string
 ): Promise<(ExistingParcelBoundary & { status: string })[]> {
   const properties = await prisma.property.findMany({
     where: {
       deletionStatus: { not: 'APPROVED' },
       ...(excludePropertyId ? { id: { not: excludePropertyId } } : {}),
+      ...(ownerIdOnly ? { ownerId: ownerIdOnly } : {}),
     },
     select: {
       id: true,
@@ -63,7 +65,10 @@ export const getNearbyBoundaries = async (req: AuthRequest, res: Response) => {
   try {
     const excludeId =
       typeof req.query.excludeId === 'string' ? req.query.excludeId : undefined;
-    const parcels = await loadActiveParcelBoundaries(excludeId);
+    // Strict Citizen plot isolation: Citizens only receive boundaries of parcels they own;
+    // spatial encroachment checks still run server-side via POST /check-overlap across all plots.
+    const ownerScope = req.user!.role === 'USER' ? req.user!.id : undefined;
+    const parcels = await loadActiveParcelBoundaries(excludeId, ownerScope);
     return sendSuccess(res, 'Nearby parcel boundaries retrieved', parcels);
   } catch {
     return sendError(res, 'Internal server error', 500);

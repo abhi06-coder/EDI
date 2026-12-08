@@ -40,7 +40,7 @@ const ROLE_TABS: {
     portalTitle: 'VERIFICATION OFFICER PORTAL',
     badgeText: 'Regional Jurisdiction & Encumbrance Shield',
     metricsLabel: 'Scrutiny Powers',
-    metricsValue: 'GIS Audit • AI DCR • Site Panchnama',
+    metricsValue: 'GIS Audit • UDCPR DCR • Site Panchnama',
     workflows: [
       'Review document SHA-256 & mint 14-digit ULPIN',
       'Verify UDCPR FSI / setbacks & Plinth inspections',
@@ -54,11 +54,11 @@ const ROLE_TABS: {
     description:
       'Manage users, roles, government land acquisitions, and audit logs',
     portalTitle: 'GOVERNANCE AUTHORITY PORTAL',
-    badgeText: 'Permissioned Ledger & AI Officer Match',
+    badgeText: 'Permissioned Ledger & Regional Officer Match',
     metricsLabel: 'Authority Controls',
     metricsValue: 'Sanctions • RFCTLARR • Hash-Chain',
     workflows: [
-      'Assign cases via AI Regional Officer matching',
+      'Assign cases via Regional Officer jurisdiction matching',
       'Issue Bandhkam CC/OC & publish Govt Acquisitions',
       'Audit all user/officer logs & verify full ledger',
     ],

@@ -1,10 +1,84 @@
 import { Request, Response, Router } from 'express';
 import prisma from '../config/database';
+import { authenticate } from '../middleware/auth';
+import { authorize } from '../middleware/authorize';
 import { sendError, sendSuccess } from '../utils/response';
 
 const router = Router();
 
-router.get('/parcels/search', async (req: Request, res: Response) => {
+function convertToSqMeters(areaValue: number, unit: string): number {
+  const normalized = (unit || '').toUpperCase();
+  if (normalized === 'ACRES' || normalized === 'ACRE') return areaValue * 4046.8564224;
+  if (normalized === 'HECTARES' || normalized === 'HECTARE') return areaValue * 10000;
+  if (normalized === 'GUNTHA') return areaValue * 1011.7141056;
+  if (normalized === 'SQ_FEET' || normalized === 'SQFT') return areaValue * 0.09290304;
+  return areaValue;
+}
+
+router.get('/stats', async (_req: Request, res: Response) => {
+  try {
+    const [
+      properties,
+      verifiedParcels,
+      bandhkamPermits,
+      sanctionedPermits,
+      activeAcquisitions,
+      ledgerBlocks,
+    ] = await Promise.all([
+      prisma.property.findMany({
+        where: { deletionStatus: { not: 'APPROVED' } },
+        select: { area: true, areaUnit: true },
+      }),
+      prisma.property.count({
+        where: {
+          deletionStatus: { not: 'APPROVED' },
+          OR: [
+            { ulpin: { not: null } },
+            { applications: { some: { status: 'APPROVED' } } },
+          ],
+        },
+      }),
+      prisma.buildingPermission.count(),
+      prisma.buildingPermission.count({
+        where: {
+          status: {
+            in: [
+              'COMMENCEMENT_APPROVED',
+              'PLINTH_VERIFIED',
+              'OCCUPANCY_GRANTED',
+            ],
+          },
+        },
+      }),
+      prisma.governmentAcquisition.count(),
+      prisma.ledgerBlock.count(),
+    ]);
+
+    const totalAreaSqm = properties.reduce(
+      (sum, p) => sum + convertToSqMeters(Number(p.area) || 0, p.areaUnit),
+      0
+    );
+
+    return sendSuccess(res, 'Platform governance statistics retrieved', {
+      totalParcels: properties.length,
+      verifiedParcels,
+      totalAreaSqm: Number(totalAreaSqm.toFixed(2)),
+      bandhkamPermits,
+      sanctionedPermits,
+      activeAcquisitions,
+      ledgerBlocks,
+    });
+  } catch (err) {
+    console.error('Public governance stats error:', err);
+    return sendError(res, 'Failed to fetch platform governance statistics', 500);
+  }
+});
+
+router.get(
+  '/parcels/search',
+  authenticate,
+  authorize('ADMIN'),
+  async (req: Request, res: Response) => {
   try {
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
 
@@ -122,10 +196,10 @@ router.get('/parcels/search', async (req: Request, res: Response) => {
       };
     });
 
-    return sendSuccess(res, 'Public parcel verification results retrieved', sanitized);
+    return sendSuccess(res, 'Title & ULPIN registry results retrieved', sanitized);
   } catch (err) {
-    console.error('Public parcel search error:', err);
-    return sendError(res, 'Failed to search public parcel registry', 500);
+    console.error('Title registry parcel search error:', err);
+    return sendError(res, 'Failed to search title & ULPIN registry', 500);
   }
 });
 
