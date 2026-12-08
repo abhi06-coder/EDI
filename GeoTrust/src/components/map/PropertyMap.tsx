@@ -227,6 +227,12 @@ interface PropertyMapProps {
   height?: string;
   center?: [number, number];
   zoom?: number;
+  selectedPropertyId?: string | null;
+  fitAllTrigger?: number;
+  focusSelectedTrigger?: number;
+  getPolygonStyle?: (property: Property, isSelected: boolean) => L.PathOptions;
+  showCornerVertices?: boolean;
+  showPinsForAll?: boolean;
   onMarkerClick?: (property: Property) => void;
 }
 
@@ -241,15 +247,84 @@ const getBoundaryPoints = (prop: Property): [number, number][] => {
   );
 };
 
-const MapUpdater: React.FC<{ center: [number, number]; zoom: number }> = ({
-  center,
-  zoom,
-}) => {
+const MapUpdater: React.FC<{
+  center: [number, number];
+  zoom: number;
+  disableAutoCenter?: boolean;
+}> = ({ center, zoom, disableAutoCenter }) => {
   const map = useMap();
 
   React.useEffect(() => {
+    if (disableAutoCenter) return;
     map.setView(center, zoom);
-  }, [center[0], center[1], map, zoom]);
+  }, [center[0], center[1], disableAutoCenter, map, zoom]);
+
+  return null;
+};
+
+const UniversalViewportController: React.FC<{
+  properties: Property[];
+  selectedPropertyId?: string | null;
+  fitAllTrigger?: number;
+  focusSelectedTrigger?: number;
+}> = ({ properties, selectedPropertyId, fitAllTrigger = 0, focusSelectedTrigger = 0 }) => {
+  const map = useMap();
+  const prevFitRef = useRef(0);
+  const prevFocusRef = useRef(0);
+  const lastPropsLenRef = useRef(0);
+
+  const collectAllLatLngs = (propsList: Property[]): L.LatLngExpression[] => {
+    const pts: L.LatLngExpression[] = [];
+    for (const p of propsList) {
+      const bPts = getBoundaryPoints(p);
+      if (bPts.length >= 3) {
+        pts.push(...bPts);
+      } else if (p.latitude != null && p.longitude != null) {
+        pts.push([Number(p.latitude), Number(p.longitude)]);
+      }
+    }
+    return pts;
+  };
+
+  useEffect(() => {
+    const lenChanged = properties.length > 0 && properties.length !== lastPropsLenRef.current;
+    const triggerChanged = fitAllTrigger !== prevFitRef.current;
+    if (fitAllTrigger === 0 || (!triggerChanged && !lenChanged)) return;
+    prevFitRef.current = fitAllTrigger;
+    lastPropsLenRef.current = properties.length;
+
+    const allPts = collectAllLatLngs(properties);
+    if (allPts.length >= 2) {
+      const bounds = L.latLngBounds(allPts);
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [36, 36], maxZoom: 17 });
+      }
+    } else if (allPts.length === 1) {
+      map.flyTo(allPts[0], 17, { duration: 0.65 });
+    }
+  }, [fitAllTrigger, map, properties]);
+
+  useEffect(() => {
+    if (focusSelectedTrigger === prevFocusRef.current) return;
+    prevFocusRef.current = focusSelectedTrigger;
+    if (!selectedPropertyId) return;
+    const target = properties.find((p) => p.id === selectedPropertyId);
+    if (!target) return;
+
+    const bPts = getBoundaryPoints(target);
+    if (bPts.length >= 3) {
+      const bounds = L.latLngBounds(bPts);
+      if (bounds.isValid()) {
+        map.flyToBounds(bounds, { padding: [55, 55], maxZoom: 18, duration: 0.7 });
+        return;
+      }
+    }
+    if (target.latitude != null && target.longitude != null) {
+      map.flyTo([Number(target.latitude), Number(target.longitude)], 17, {
+        duration: 0.7,
+      });
+    }
+  }, [focusSelectedTrigger, map, properties, selectedPropertyId]);
 
   return null;
 };
@@ -273,6 +348,12 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
   height = '400px',
   center,
   zoom = 13,
+  selectedPropertyId,
+  fitAllTrigger = 0,
+  focusSelectedTrigger = 0,
+  getPolygonStyle,
+  showCornerVertices = true,
+  showPinsForAll = true,
   onMarkerClick,
 }) => {
   const [layerMode, setLayerMode] = useState<MapLayerMode>('satellite');
@@ -319,12 +400,13 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
     }
   }
 
+  const resolvedSelectedId = selectedPropertyId ?? selectedProperty?.id ?? null;
+
   const activeParcel =
-    selectedProperty && validProperties.some((p) => p.id === selectedProperty.id)
-      ? selectedProperty
-      : validProperties.length === 1
-      ? validProperties[0]
-      : null;
+    (resolvedSelectedId
+      ? validProperties.find((p) => p.id === resolvedSelectedId) || null
+      : null) ||
+    (validProperties.length === 1 ? validProperties[0] : null);
 
   return (
     <div className="flex flex-col gap-2 w-full">
@@ -403,13 +485,28 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
         style={{ height: '100%', width: '100%' }}
       >
         <MapFlyController target={flyTarget} />
+        <UniversalViewportController
+          properties={validProperties}
+          selectedPropertyId={resolvedSelectedId}
+          fitAllTrigger={fitAllTrigger}
+          focusSelectedTrigger={focusSelectedTrigger}
+        />
         <MapSizeInvalidator isFullscreen={isFullscreen} />
-        <MapUpdater center={defaultCenter} zoom={zoom} />
+        <MapUpdater
+          center={defaultCenter}
+          zoom={zoom}
+          disableAutoCenter={fitAllTrigger > 0 || focusSelectedTrigger > 0}
+        />
         <MapTileLayers mode={layerMode} showLabels={showLabels} />
 
         {validProperties.map((prop) => {
           const boundaryPts = getBoundaryPoints(prop);
           const hasPin = prop.latitude != null && prop.longitude != null;
+          const isSelected = resolvedSelectedId === prop.id;
+          const polygonStyle = getPolygonStyle
+            ? getPolygonStyle(prop, isSelected)
+            : BOUNDARY_POLYGON_STYLE;
+          const shouldRenderPin = hasPin && (showPinsForAll || isSelected || boundaryPts.length < 3);
 
           const popupContent = (
             <div className="p-1 font-body">
@@ -420,6 +517,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
                 {prop.propertyType} • {prop.area} {prop.areaUnit}
               </p>
               <p className="text-xs text-light-on-surface-variant mt-0.5">
+                {prop.village ? `${prop.village}, ` : ''}
                 {prop.district}, {prop.state}
               </p>
               {boundaryPts.length >= 3 && (
@@ -442,32 +540,50 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
             <React.Fragment key={prop.id}>
               {boundaryPts.length >= 3 && (
                 <>
+                  {isSelected && getPolygonStyle && (
+                    <Polygon
+                      positions={boundaryPts}
+                      pathOptions={{
+                        color: '#FFFFFF',
+                        fill: false,
+                        weight: 6.5,
+                        opacity: 0.9,
+                        interactive: false,
+                      }}
+                    />
+                  )}
                   <Polygon
                     positions={boundaryPts}
-                    pathOptions={BOUNDARY_POLYGON_STYLE}
+                    pathOptions={polygonStyle}
                     eventHandlers={{
                       click: handleSelectParcel,
                     }}
                   >
+                    <Tooltip sticky direction="top" opacity={0.92}>
+                      <span className="font-mono text-[11px] font-semibold">
+                        Survey {prop.surveyNumber} ({prop.district})
+                      </span>
+                    </Tooltip>
                     <Popup>{popupContent}</Popup>
                   </Polygon>
-                  {boundaryPts.map((pt, idx) => (
-                    <CircleMarker
-                      key={`${prop.id}-v-${idx}`}
-                      center={pt}
-                      radius={4.5}
-                      pathOptions={{
-                        color: '#10B981',
-                        fillColor: '#FFFFFF',
-                        fillOpacity: 1,
-                        weight: 2,
-                      }}
-                    />
-                  ))}
+                  {showCornerVertices &&
+                    boundaryPts.map((pt, idx) => (
+                      <CircleMarker
+                        key={`${prop.id}-v-${idx}`}
+                        center={pt}
+                        radius={4.5}
+                        pathOptions={{
+                          color: isSelected ? '#22D3EE' : '#10B981',
+                          fillColor: '#FFFFFF',
+                          fillOpacity: 1,
+                          weight: 2,
+                        }}
+                      />
+                    ))}
                 </>
               )}
 
-              {hasPin && (
+              {shouldRenderPin && (
                 <Marker
                   position={[Number(prop.latitude), Number(prop.longitude)]}
                   icon={customMarkerIcon}

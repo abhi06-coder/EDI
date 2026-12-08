@@ -11,7 +11,8 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
     "seed": "ts-node src/seed.ts",
-    "seed:nashik": "ts-node src/seedNashikDemo.ts"
+    "seed:nashik": "ts-node src/seedNashikDemo.ts",
+    "seed:batch": "ts-node src/seedMultiCityBatch.ts"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

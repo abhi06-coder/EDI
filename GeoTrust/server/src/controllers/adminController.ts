@@ -1,9 +1,18 @@
 import { Response } from 'express';
+import { area, booleanIntersects, centroid } from '@turf/turf';
+import type { Feature, Polygon } from 'geojson';
 import prisma from '../config/database';
 import { AuthRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
 import { mintUlpinFromCentroid } from '../utils/ulpin';
-import { appendLedgerBlock } from '../services/blockchainService';
+import {
+  normalizeBoundaryPoints,
+  toClosedGeoJsonPolygon,
+} from '../utils/spatialOverlap';
+import {
+  appendLedgerBlock,
+  computeSha256Hex,
+} from '../services/blockchainService';
 
 const REGION_COORDS: Record<string, [number, number]> = {
   pune: [18.5204, 73.8567],
@@ -710,5 +719,394 @@ export const getSanctions = async (_req: AuthRequest, res: Response) => {
   } catch (err) {
     console.error('getSanctions error:', err);
     return sendError(res, 'Failed to load sanctioned registry', 500);
+  }
+};
+
+function buildBulkSeedPdfBuffer(
+  surveyNumber: string,
+  ownerName: string,
+  district: string,
+  village: string,
+  areaAcres: number
+): Buffer {
+  const esc = (s: string) =>
+    s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  const lines = [
+    'GeoTrust Land Governance - Digital 7/12 Extract (Bulk Registry Import)',
+    `District: ${district} | Village: ${village}`,
+    `Survey / Gat No.: ${surveyNumber} | Area: ${areaAcres.toFixed(4)} Acres`,
+    `Occupant: ${ownerName}`,
+  ];
+  const streamOps = [
+    'BT',
+    '/F1 11 Tf',
+    '50 740 Td',
+    ...lines.map((line, idx) =>
+      idx === 0 ? `(${esc(line)}) Tj` : `0 -20 Td (${esc(line)}) Tj`
+    ),
+    'ET',
+  ].join('\n');
+  const objects: string[] = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
+    `4 0 obj\n<< /Length ${Buffer.byteLength(streamOps, 'utf8')} >>\nstream\n${streamOps}\nendstream\nendobj\n`,
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(pdf, 'utf8'));
+    pdf += obj;
+  }
+  const xrefPos = Buffer.byteLength(pdf, 'utf8');
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i += 1) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
+  return Buffer.from(pdf, 'utf8');
+}
+
+export const bulkImportParcels = async (req: AuthRequest, res: Response) => {
+  try {
+    const rawItems = Array.isArray(req.body)
+      ? req.body
+      : Array.isArray(req.body?.items)
+      ? req.body.items
+      : null;
+
+    if (!rawItems || rawItems.length === 0) {
+      return sendError(
+        res,
+        'Provide a non-empty array of plot items in "items".',
+        400
+      );
+    }
+
+    if (rawItems.length > 200) {
+      return sendError(res, 'Maximum 200 plots allowed per bulk import batch.', 400);
+    }
+
+    const [existingProps, citizenUsers] = await Promise.all([
+      prisma.property.findMany({
+        where: { deletionStatus: { not: 'APPROVED' } },
+        select: { id: true, surveyNumber: true, boundary: true },
+      }),
+      prisma.user.findMany({
+        where: { isActive: true, role: 'USER' },
+        select: { id: true, fullName: true, email: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+
+    const fallbackOwner = citizenUsers[0];
+    if (!fallbackOwner) {
+      return sendError(
+        res,
+        'No active citizen account exists to assign imported parcels.',
+        400
+      );
+    }
+
+    const userByEmail = new Map<
+      string,
+      { id: string; fullName: string; email: string }
+    >();
+    for (const u of citizenUsers) {
+      userByEmail.set(u.email.toLowerCase(), u);
+    }
+
+    const existingSurveySet = new Set(
+      existingProps.map((p) => p.surveyNumber.trim().toLowerCase())
+    );
+    const activePolys: Array<{ surveyNumber: string; poly: Feature<Polygon> }> = [];
+    for (const p of existingProps) {
+      const pts = normalizeBoundaryPoints(p.boundary);
+      const poly = toClosedGeoJsonPolygon(pts);
+      if (poly) activePolys.push({ surveyNumber: p.surveyNumber, poly });
+    }
+
+    let createdCount = 0;
+    let skippedCount = 0;
+    const errors: string[] = [];
+    const allowedEncumbrances = new Set([
+      'CLEAR',
+      'BANK_MORTGAGE',
+      'COURT_STAY',
+      'GOVT_ACQUISITION_FREEZE',
+    ]);
+
+    for (let idx = 0; idx < rawItems.length; idx += 1) {
+      const rowNum = idx + 1;
+      const item = rawItems[idx] as Record<string, unknown>;
+      const surveyNumber =
+        typeof item?.surveyNumber === 'string' ? item.surveyNumber.trim() : '';
+      const district =
+        typeof item?.district === 'string' && item.district.trim()
+          ? item.district.trim()
+          : 'Pune';
+      const taluka =
+        typeof item?.taluka === 'string' && item.taluka.trim()
+          ? item.taluka.trim()
+          : district;
+      const village =
+        typeof item?.village === 'string' && item.village.trim()
+          ? item.village.trim()
+          : district;
+
+      if (!surveyNumber) {
+        skippedCount += 1;
+        errors.push(`Row ${rowNum}: Missing surveyNumber.`);
+        continue;
+      }
+
+      if (existingSurveySet.has(surveyNumber.toLowerCase())) {
+        skippedCount += 1;
+        errors.push(
+          `Row ${rowNum} (Survey ${surveyNumber}): Survey number already exists in registry.`
+        );
+        continue;
+      }
+
+      const coords = normalizeBoundaryPoints(item?.coordinates);
+      const poly = toClosedGeoJsonPolygon(coords);
+      if (!poly || coords.length < 3) {
+        skippedCount += 1;
+        errors.push(
+          `Row ${rowNum} (Survey ${surveyNumber}): Invalid polygon coordinates (requires >= 3 valid [lat, lng] corners).`
+        );
+        continue;
+      }
+
+      let overlapSurvey: string | null = null;
+      for (const existing of activePolys) {
+        try {
+          if (booleanIntersects(poly, existing.poly)) {
+            overlapSurvey = existing.surveyNumber;
+            break;
+          }
+        } catch {
+          // Ignore malformed comparison ring
+        }
+      }
+
+      if (overlapSurvey) {
+        skippedCount += 1;
+        errors.push(
+          `Row ${rowNum} (Survey ${surveyNumber}): Overlaps existing parcel Survey ${overlapSurvey}.`
+        );
+        continue;
+      }
+
+      const areaSqm = area(poly);
+      const areaAcres = Number((areaSqm / 4046.8564224).toFixed(4));
+      const cent = centroid(poly);
+      const [centLng, centLat] = cent.geometry.coordinates;
+
+      const rawOwnerEmail =
+        typeof item?.ownerEmail === 'string'
+          ? item.ownerEmail.trim().toLowerCase()
+          : '';
+      const owner = (rawOwnerEmail && userByEmail.get(rawOwnerEmail)) || fallbackOwner;
+
+      const rawVerif =
+        typeof item?.verificationStatus === 'string'
+          ? item.verificationStatus.trim().toUpperCase()
+          : 'SUBMITTED';
+      const verificationStatus: 'APPROVED' | 'SUBMITTED' =
+        rawVerif === 'APPROVED' ? 'APPROVED' : 'SUBMITTED';
+
+      const rawEnc =
+        typeof item?.encumbranceStatus === 'string'
+          ? item.encumbranceStatus.trim().toUpperCase()
+          : 'CLEAR';
+      const encumbranceStatus = allowedEncumbrances.has(rawEnc)
+        ? rawEnc
+        : 'CLEAR';
+
+      const landUseType =
+        typeof item?.landUseType === 'string' && item.landUseType.trim()
+          ? item.landUseType.trim().toUpperCase()
+          : 'NA_RESIDENTIAL';
+      const propertyType = landUseType.includes('COMMERCIAL')
+        ? 'COMMERCIAL'
+        : landUseType.includes('INDUSTRIAL')
+        ? 'INDUSTRIAL'
+        : landUseType.includes('AGRICULTURAL')
+        ? 'AGRICULTURAL'
+        : 'RESIDENTIAL';
+      const occupancyClass =
+        typeof item?.occupancyClass === 'string' && item.occupancyClass.trim()
+          ? item.occupancyClass.trim().toUpperCase()
+          : 'CLASS_I';
+      const khataNumber =
+        typeof item?.khataNumber === 'string' && item.khataNumber.trim()
+          ? item.khataNumber.trim()
+          : `KH-${Math.floor(1000 + Math.random() * 8999)}`;
+
+      const rawCh =
+        item?.chaturseem && typeof item.chaturseem === 'object'
+          ? (item.chaturseem as Record<string, unknown>)
+          : {};
+      const chaturseem = {
+        north:
+          typeof rawCh.north === 'string' && rawCh.north.trim()
+            ? rawCh.north.trim()
+            : 'Approach Road',
+        south:
+          typeof rawCh.south === 'string' && rawCh.south.trim()
+            ? rawCh.south.trim()
+            : 'Adjoining Survey Plot',
+        east:
+          typeof rawCh.east === 'string' && rawCh.east.trim()
+            ? rawCh.east.trim()
+            : 'Open Corridor',
+        west:
+          typeof rawCh.west === 'string' && rawCh.west.trim()
+            ? rawCh.west.trim()
+            : 'Municipal Lane',
+      };
+
+      const ulpin =
+        verificationStatus === 'APPROVED'
+          ? mintUlpinFromCentroid(centLat, centLng, 'Maharashtra', surveyNumber)
+          : null;
+
+      const createdProperty = await prisma.property.create({
+        data: {
+          ownerId: owner.id,
+          createdById: req.user!.id,
+          surveyNumber,
+          propertyType,
+          area: areaAcres,
+          areaUnit: 'ACRES',
+          address: `Survey ${surveyNumber}, ${village}, ${taluka}, ${district}`,
+          village,
+          taluka,
+          district,
+          state: 'Maharashtra',
+          latitude: Number(centLat.toFixed(6)),
+          longitude: Number(centLng.toFixed(6)),
+          boundary: coords,
+          ulpin,
+          khataNumber,
+          occupancyClass,
+          landUseType,
+          encumbranceStatus,
+          encumbranceDetails:
+            encumbranceStatus === 'CLEAR'
+              ? undefined
+              : {
+                  authorityOrBank:
+                    encumbranceStatus === 'BANK_MORTGAGE'
+                      ? 'Scheduled Bank Charge'
+                      : 'District Revenue / Court Order',
+                  referenceNo: `IMP-${Date.now().toString().slice(-6)}`,
+                  remarks: `Imported with ${encumbranceStatus} status via Admin Bulk Importer.`,
+                  updatedAt: new Date().toISOString(),
+                },
+          chaturseem,
+        },
+      });
+
+      const pdfBuffer = buildBulkSeedPdfBuffer(
+        surveyNumber,
+        owner.fullName,
+        district,
+        village,
+        areaAcres
+      );
+      const doc = await prisma.document.create({
+        data: {
+          propertyId: createdProperty.id,
+          uploadedById: req.user!.id,
+          documentType: 'PROPERTY_RECORD',
+          fileName: `Satbara_${surveyNumber.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`,
+          storagePath: 'postgres',
+          mimeType: 'application/pdf',
+          fileSize: BigInt(pdfBuffer.length),
+          fileData: pdfBuffer,
+          fileSha256: computeSha256Hex(pdfBuffer),
+          customLabel: `7/12 Extract - ${village} (${district})`,
+          note: 'Generated & hashed during Admin Bulk Plot Import.',
+          reviewStatus: verificationStatus === 'APPROVED' ? 'ACCEPTED' : 'PENDING',
+        },
+      });
+
+      const appNumber = `GT-BULK-${Date.now().toString().slice(-5)}-${rowNum}`;
+      await prisma.application.create({
+        data: {
+          applicationNumber: appNumber,
+          propertyId: createdProperty.id,
+          applicantId: owner.id,
+          assignedOfficerId:
+            verificationStatus === 'APPROVED' ? req.user!.id : null,
+          status: verificationStatus,
+          applicationType: 'PROPERTY_VERIFICATION',
+          applicantRemarks: `Imported via Admin Bulk Parcel Registry Importer (${areaSqm.toFixed(
+            1
+          )} sq.m).`,
+          applicationDocuments: {
+            create: [{ documentId: doc.id }],
+          },
+          ...(verificationStatus === 'APPROVED'
+            ? {
+                verificationRecords: {
+                  create: {
+                    officerId: req.user!.id,
+                    decision: 'APPROVED',
+                    remarks: 'Pre-verified spatial parcel imported by Admin.',
+                  },
+                },
+              }
+            : {}),
+          statusHistory: {
+            create: [
+              {
+                changedById: req.user!.id,
+                newStatus: verificationStatus,
+                remarks:
+                  verificationStatus === 'APPROVED'
+                    ? `Bulk imported as APPROVED with ULPIN ${ulpin}.`
+                    : 'Bulk imported as SUBMITTED pending verification.',
+              },
+            ],
+          },
+        },
+      });
+
+      if (verificationStatus === 'APPROVED' && ulpin) {
+        await appendLedgerBlock({
+          actorId: req.user!.id,
+          actorRole: req.user!.role,
+          eventType: 'PROPERTY_VERIFICATION_APPROVED',
+          entityType: 'PROPERTY',
+          entityId: createdProperty.id,
+          ulpin,
+          payload: {
+            surveyNumber,
+            village,
+            district,
+            areaSqm: Number(areaSqm.toFixed(2)),
+            ulpin,
+          },
+          summary: `Bulk-imported verified parcel Survey ${surveyNumber} (${village}, ${district}) • ULPIN ${ulpin}`,
+        });
+      }
+
+      existingSurveySet.add(surveyNumber.toLowerCase());
+      activePolys.push({ surveyNumber, poly });
+      createdCount += 1;
+    }
+
+    return sendSuccess(res, 'Bulk parcel import processed', {
+      createdCount,
+      skippedCount,
+      errors,
+    });
+  } catch (err) {
+    console.error('bulkImportParcels error:', err);
+    return sendError(res, 'Failed to process bulk plot import', 500);
   }
 };

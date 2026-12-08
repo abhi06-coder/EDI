@@ -7,6 +7,7 @@ import {
   getRecommendedOfficers,
   adminOverrideApplication,
   getSanctions,
+  bulkImportParcels,
   getReports,
   getAuditLogs,
 } from '../controllers/adminController';
@@ -25,6 +26,7 @@ router.get('/users/:id/activity', getUserActivity);
 router.get('/applications/:id/recommended-officers', getRecommendedOfficers);
 router.post('/applications/:id/override', adminOverrideApplication);
 router.get('/sanctions', getSanctions);
+router.post('/parcels/bulk-import', bulkImportParcels);
 router.get('/reports', getReports);
 router.get('/audit-logs', getAuditLogs);
 

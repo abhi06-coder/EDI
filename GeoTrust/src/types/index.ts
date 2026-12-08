@@ -614,13 +614,21 @@ export interface PublicParcelSearchResult {
   } | null;
   area: number | string;
   areaUnit: string;
+  areaSqm?: number;
   village?: string | null;
   taluka?: string | null;
   district: string;
   state: string;
   latitude?: number | null;
   longitude?: number | null;
+  centroid?: { lat: number; lng: number } | null;
   boundary?: [number, number][] | null;
+  owner?: {
+    id: string;
+    fullName: string;
+    email: string;
+    isKycVerified?: boolean;
+  } | null;
   verificationStatus: string;
   verificationReference?: string | null;
   sanctionedBuildingPermits: {
