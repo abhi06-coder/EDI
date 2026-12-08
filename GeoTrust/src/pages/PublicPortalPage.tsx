@@ -6,7 +6,6 @@ import { Property, PublicParcelSearchResult } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { PropertyMap } from '../components/map/PropertyMap';
-import { BulkPlotImportModal } from '../components/admin/BulkPlotImportModal';
 
 function parseChaturseem(
   raw: unknown
@@ -54,7 +53,6 @@ export const PublicPortalPage: React.FC = () => {
   const [mapMode, setMapMode] = useState<'ALL' | 'FOCUS'>('ALL');
   const [fitAllTrigger, setFitAllTrigger] = useState(1);
   const [focusTrigger, setFocusTrigger] = useState(0);
-  const [showImportModal, setShowImportModal] = useState(false);
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const runSearch = async (searchText: string) => {
@@ -191,16 +189,6 @@ export const PublicPortalPage: React.FC = () => {
             <span>Admin Universal Land &amp; ULPIN Registry Explorer</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowImportModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-mint-emerald text-on-mint-emerald font-label text-xs font-semibold shadow-sm hover:opacity-95"
-            >
-              <span className="material-symbols-outlined text-sm" aria-hidden="true">
-                upload_file
-              </span>
-              <span>Bulk Import Plots (CSV / GeoJSON)</span>
-            </button>
             <Link
               to="/ledger"
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/20 font-label text-xs text-white"
@@ -531,12 +519,6 @@ export const PublicPortalPage: React.FC = () => {
           </div>
         </>
       )}
-
-      <BulkPlotImportModal
-        isOpen={showImportModal}
-        onClose={() => setShowImportModal(false)}
-        onSuccess={() => runSearch(query.trim())}
-      />
     </div>
   );
 };

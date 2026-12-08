@@ -18,7 +18,6 @@ import { KycBadge } from '../components/common/KycBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { DocumentViewerModal } from '../components/common/DocumentViewerModal';
 import { PropertyMap } from '../components/map/PropertyMap';
-import { BulkPlotImportModal } from '../components/admin/BulkPlotImportModal';
 
 const STATUS_PILL_STYLES: Record<string, { pill: string; dot: string }> = {
   UNDER_REVIEW: {
@@ -66,7 +65,6 @@ export const AdminDashboardPage: React.FC = () => {
   const [sanctionFilter, setSanctionFilter] = useState<
     'ALL' | 'BANDHKAM' | 'GOVT' | 'NA'
   >('ALL');
-  const [showBulkImportModal, setShowBulkImportModal] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Admin Application Inspection & AI Regional Matching State
@@ -337,24 +335,11 @@ export const AdminDashboardPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setShowBulkImportModal(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-xs font-semibold shadow-sm hover:opacity-95"
-          >
-            <span className="material-symbols-outlined text-sm" aria-hidden="true">
-              upload_file
-            </span>
-            <span>Bulk Import Plots (CSV / GeoJSON)</span>
-          </button>
-
-          <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline">
-            <span className="w-2 h-2 rounded-full bg-mint-emerald dark:bg-luminous-mint animate-pulse" aria-hidden="true" />
-            <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              GOVERNANCE SYNC: LIVE
-            </span>
-          </div>
+        <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline self-start sm:self-auto">
+          <span className="w-2 h-2 rounded-full bg-mint-emerald dark:bg-luminous-mint animate-pulse" aria-hidden="true" />
+          <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            GOVERNANCE SYNC: LIVE
+          </span>
         </div>
       </header>
 
@@ -1161,12 +1146,6 @@ export const AdminDashboardPage: React.FC = () => {
         customLabel={viewingDoc?.customLabel}
         note={viewingDoc?.note}
         onClose={handleCloseDocModal}
-      />
-
-      <BulkPlotImportModal
-        isOpen={showBulkImportModal}
-        onClose={() => setShowBulkImportModal(false)}
-        onSuccess={() => fetchAdminData()}
       />
     </div>
   );
