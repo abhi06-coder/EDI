@@ -5,6 +5,7 @@ import { propertyService } from '../services/propertyService';
 import { DocumentItem, Property } from '../types';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { KycBadge } from '../components/common/KycBadge';
+import { StatusBadge } from '../components/common/StatusBadge';
 import { DocumentViewerModal } from '../components/common/DocumentViewerModal';
 import { VerificationCertificateModal } from '../components/common/VerificationCertificateModal';
 import { PropertyMap } from '../components/map/PropertyMap';
@@ -322,13 +323,29 @@ export const PropertiesPage: React.FC = () => {
                       className="hover:bg-light-surface/70 dark:hover:bg-dark-surface/50 transition-colors"
                     >
                       <td className="py-4 px-gutter-md">
-                        <div className="flex flex-col gap-1">
+                        <div className="flex flex-col gap-1.5">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">
                               {prop.surveyNumber}
                             </span>
                             {prop.owner?.isKycVerified && (
                               <KycBadge verified compact />
+                            )}
+                          </div>
+                          {prop.ulpin && (
+                            <span className="inline-flex w-fit items-center gap-1 px-2 py-0.5 rounded-md bg-soft-sage/70 dark:bg-luminous-mint/10 border border-mint-emerald/25 dark:border-luminous-mint/25 font-mono text-[11px] text-deep-emerald dark:text-luminous-mint tabular-nums">
+                              <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                                fingerprint
+                              </span>
+                              ULPIN: {prop.ulpin}
+                            </span>
+                          )}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <StatusBadge status={prop.encumbranceStatus || 'CLEAR'} />
+                            {prop.occupancyClass && (
+                              <span className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                {prop.occupancyClass === 'CLASS_II_RESTRICTED' ? 'Class II' : 'Class I'}
+                              </span>
                             )}
                           </div>
                           {isDeletionPending && (

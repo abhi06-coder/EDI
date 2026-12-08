@@ -59,8 +59,14 @@ export const NotificationBell: React.FC = () => {
     if (text.includes('acquisition') || text.includes('road')) {
       return '/acquisitions';
     }
-    if (text.includes('transfer') || text.includes('partition')) {
-      return '/transfers';
+    if (
+      text.includes('bandhkam') ||
+      text.includes('building') ||
+      text.includes('commencement') ||
+      text.includes('occupancy') ||
+      text.includes('plinth')
+    ) {
+      return '/building-permissions';
     }
     if (text.includes('digilocker') || text.includes('kyc')) {
       return '/profile';

@@ -2,6 +2,8 @@ import 'dotenv/config';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import prisma from './config/database';
+import { mintUlpinFromCentroid } from './utils/ulpin';
+import { evaluateBuildingDcrRules } from './services/bandhkamAiService';
 
 function buildSeedPdfBuffer(title: string, subtitle: string, lines: string[]): Buffer {
   const esc = (s: string) =>
@@ -43,10 +45,11 @@ function buildSeedPdfBuffer(title: string, subtitle: string, lines: string[]): B
 
 async function resetDatabaseForCleanSeed() {
   // Clean transactional tables in dependency order so old demo accounts/parcels are wiped cleanly
+  await prisma.buildingPermission.deleteMany();
+  await prisma.acquisitionClaim.deleteMany();
   await prisma.applicationDocument.deleteMany();
   await prisma.verificationRecord.deleteMany();
   await prisma.applicationStatusHistory.deleteMany();
-  await prisma.ownershipTransfer.deleteMany();
   await prisma.application.deleteMany();
   await prisma.document.deleteMany();
   await prisma.governmentAcquisition.deleteMany();
@@ -160,7 +163,7 @@ async function main() {
     },
   });
 
-  // Seed clean adjacent parcels in Pirangut, Mulshi (Pune, Maharashtra) with valid polygons
+  // Seed clean adjacent parcels in Pirangut, Mulshi (Pune, Maharashtra) with valid polygons & 14-digit Bhu-Aadhaar ULPINs
   const rohanParcel = await prisma.property.create({
     data: {
       ownerId: rohan.id,
@@ -177,6 +180,17 @@ async function main() {
       pincode: '412115',
       latitude: 18.5108,
       longitude: 73.6815,
+      ulpin: mintUlpinFromCentroid(18.5108, 73.6815, 'Maharashtra', '142/A-1'),
+      khataNumber: 'KH-1042',
+      occupancyClass: 'CLASS_I',
+      landUseType: 'AGRICULTURAL_DRYLAND',
+      encumbranceStatus: 'CLEAR',
+      chaturseem: {
+        north: 'Paud-Pirangut 18m DP Road',
+        south: 'Survey 143/C-1 (Amit Patil)',
+        east: 'Plot 142/B-2 (Priya Kulkarni)',
+        west: 'Mulshi Irrigation Canal',
+      },
       boundary: [
         [18.5112, 73.681],
         [18.5112, 73.682],
@@ -202,6 +216,17 @@ async function main() {
       pincode: '412115',
       latitude: 18.5108,
       longitude: 73.6826,
+      ulpin: mintUlpinFromCentroid(18.5108, 73.6826, 'Maharashtra', '142/B-2'),
+      khataNumber: 'KH-1088',
+      occupancyClass: 'CLASS_I',
+      landUseType: 'NA_RESIDENTIAL',
+      encumbranceStatus: 'CLEAR',
+      chaturseem: {
+        north: 'Paud-Pirangut 18m DP Road',
+        south: 'Gram Panchayat Open Space',
+        east: 'Village Link Road (12m)',
+        west: 'Gat 142/A-1 (Rohan Deshmukh)',
+      },
       boundary: [
         [18.5112, 73.6821],
         [18.5112, 73.6831],
@@ -227,6 +252,16 @@ async function main() {
       pincode: '412115',
       latitude: 18.5098,
       longitude: 73.6815,
+      khataNumber: 'KH-1105',
+      occupancyClass: 'CLASS_I',
+      landUseType: 'NA_COMMERCIAL',
+      encumbranceStatus: 'CLEAR',
+      chaturseem: {
+        north: 'Gat 142/A-1 (Rohan Deshmukh)',
+        south: 'MIDC Service Road',
+        east: 'Gram Panchayat Open Space',
+        west: 'Mulshi Irrigation Canal',
+      },
       boundary: [
         [18.5103, 73.681],
         [18.5103, 73.682],
@@ -277,7 +312,27 @@ async function main() {
     ]
   );
 
-  const [rohanDoc1, rohanDoc2, priyaDoc1, amitDoc1] = await Promise.all([
+  const priyaPlanPdf = buildSeedPdfBuffer(
+    'GeoTrust Bandhkam Parwanagi - Architectural Blueprint',
+    'COA Reg Architect: Ar. Vikram Gokhale (CA/2018/94812)',
+    [
+      'Project: Sahyadri Eco Residency | Plot: Survey 142/B-2, Pirangut',
+      'Plot Area: 6070.28 Sq.m | Proposed Built-Up: 2400 Sq.m',
+      'Floors: G+3 (Height: 13.2m) | Abutting Road: 12.0m',
+      'Setbacks: Front 4.5m, Rear 3.0m, Left 2.5m, Right 2.5m',
+    ]
+  );
+
+  const rohanNaOrderPdf = buildSeedPdfBuffer(
+    'Collector Pune - Non-Agricultural (NA) Conversion Order',
+    'Revenue Case No. NA/MUL/2026/0419',
+    [
+      'Survey / Gat No.: 142/A-1 | Village: Pirangut',
+      'Permission Granted for Residential/Farmhouse NA Conversion',
+    ]
+  );
+
+  const [rohanDoc1, rohanDoc2, priyaDoc1, priyaPlanDoc, , amitDoc1] = await Promise.all([
     prisma.document.create({
       data: {
         propertyId: rohanParcel.id,
@@ -317,6 +372,33 @@ async function main() {
         fileSize: BigInt(priyaSatbaraPdf.length),
         fileData: priyaSatbaraPdf,
         reviewStatus: 'ACCEPTED',
+      },
+    }),
+    prisma.document.create({
+      data: {
+        propertyId: priyaParcel.id,
+        uploadedById: priya.id,
+        documentType: 'BUILDING_PLAN',
+        fileName: 'Sahyadri_Eco_Residency_Plan_142_B2.pdf',
+        storagePath: 'postgres',
+        mimeType: 'application/pdf',
+        fileSize: BigInt(priyaPlanPdf.length),
+        fileData: priyaPlanPdf,
+        reviewStatus: 'PENDING',
+      },
+    }),
+    prisma.document.create({
+      data: {
+        propertyId: rohanParcel.id,
+        uploadedById: rohan.id,
+        documentType: 'NA_ORDER',
+        fileName: 'Collector_NA_Order_142_A1.pdf',
+        storagePath: 'postgres',
+        mimeType: 'application/pdf',
+        fileSize: BigInt(rohanNaOrderPdf.length),
+        fileData: rohanNaOrderPdf,
+        reviewStatus: 'ACCEPTED',
+        reviewRemarks: 'Collector NA Order verified.',
       },
     }),
     prisma.document.create({
@@ -449,6 +531,84 @@ async function main() {
           },
         ],
       },
+    },
+  });
+
+  // Sample Bandhkam Parwanagi application for Priya's verified parcel (ready for Officer scrutiny)
+  const priyaSetbacks = {
+    frontMeters: 4.5,
+    rearMeters: 3.0,
+    leftMeters: 2.5,
+    rightMeters: 2.5,
+  };
+  const priyaGreen = {
+    rainwaterHarvesting: true,
+    solarRooftop: true,
+    sewageTreatment: false,
+  };
+  const priyaDcr = evaluateBuildingDcrRules({
+    plotAreaSqm: 6070.28,
+    proposedBuiltUpAreaSqm: 2400,
+    groundCoverageSqm: 900,
+    numberOfFloors: 4,
+    buildingHeightMeters: 13.2,
+    abuttingRoadWidthMeters: 12,
+    setbacks: priyaSetbacks,
+    greenCompliance: priyaGreen,
+    constructionType: 'NEW_RESIDENTIAL',
+    landUseType: 'NA_RESIDENTIAL',
+    occupancyClass: 'CLASS_I',
+    encumbranceStatus: 'CLEAR',
+  });
+
+  await prisma.buildingPermission.create({
+    data: {
+      permitNumber: 'BP-2026-40812',
+      propertyId: priyaParcel.id,
+      applicantId: priya.id,
+      projectTitle: 'Sahyadri Eco Residency (G+3)',
+      constructionType: 'NEW_RESIDENTIAL',
+      plotAreaSqm: 6070.28,
+      proposedBuiltUpAreaSqm: 2400,
+      groundCoverageSqm: 900,
+      proposedFsi: priyaDcr.proposedFsi,
+      permissibleFsi: priyaDcr.permissibleFsi,
+      numberOfFloors: 4,
+      buildingHeightMeters: 13.2,
+      abuttingRoadWidthMeters: 12,
+      setbacks: priyaSetbacks,
+      architectName: 'Ar. Vikram Gokhale',
+      architectLicenseNo: 'CA/2018/94812',
+      greenCompliance: priyaGreen,
+      developmentFeeInr: priyaDcr.developmentFeeInr,
+      dcrComplianceReport: priyaDcr as unknown as object,
+      aiScrutinyReport: {
+        engine: 'UDCPR_DETERMINISTIC_FALLBACK',
+        analyzedAt: now.toISOString(),
+        trustScore: 91,
+        riskLevel: 'LOW',
+        complianceStatus: 'COMPLIANT',
+        summary:
+          'Proposed G+3 residential plan (FSI 0.40 <= permissible 1.50 on 12m road) complies with Maharashtra UDCPR norms. Title is clear with Bhu-Aadhaar ULPIN and 10% green FSI incentives unlocked.',
+        legalChecks: [
+          'Parcel verification APPROVED & 14-digit ULPIN active',
+          'Encumbrance Status CLEAR (No mortgage, court stay, or govt freeze)',
+          'NA Residential Zone clearance matches proposed construction',
+        ],
+        redFlags: [],
+        recommendations: [
+          'Verify licensed architect stamp on Sahyadri_Eco_Residency_Plan_142_B2.pdf before recommending Commencement Certificate (CC).',
+        ],
+        documentHighlights: [
+          {
+            fileName: 'Sahyadri_Eco_Residency_Plan_142_B2.pdf',
+            documentType: 'BUILDING_PLAN',
+            finding: 'Uploaded architectural plan matched against UDCPR FSI and setback constraints.',
+          },
+        ],
+      },
+      supportingDocIds: [priyaDoc1.id, priyaPlanDoc.id],
+      status: 'SUBMITTED',
     },
   });
 

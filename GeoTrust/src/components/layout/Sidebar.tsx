@@ -84,17 +84,23 @@ export const Sidebar: React.FC = () => {
                   </span>
                   <span>My Applications</span>
                 </NavLink>
-                <NavLink to="/transfers" className={linkClass}>
+                <NavLink to="/building-permissions" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    swap_horiz
+                    domain_add
                   </span>
-                  <span>Ownership Transfers</span>
+                  <span>Building Permissions</span>
                 </NavLink>
                 <NavLink to="/acquisitions" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     account_balance
                   </span>
                   <span>Govt Acquisitions</span>
+                </NavLink>
+                <NavLink to="/verify-land" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    travel_explore
+                  </span>
+                  <span>Public Title Search</span>
                 </NavLink>
                 <NavLink to="/profile" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -116,17 +122,23 @@ export const Sidebar: React.FC = () => {
                   </span>
                   <span>Verification Queue</span>
                 </NavLink>
-                <NavLink to="/transfers" className={linkClass}>
+                <NavLink to="/building-permissions" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    swap_horiz
+                    domain_verification
                   </span>
-                  <span>Transfers &amp; Partitions</span>
+                  <span>Bandhkam Scrutiny</span>
                 </NavLink>
                 <NavLink to="/acquisitions" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     account_balance
                   </span>
                   <span>Govt Acquisitions</span>
+                </NavLink>
+                <NavLink to="/verify-land" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    travel_explore
+                  </span>
+                  <span>Public Title Search</span>
                 </NavLink>
                 <NavLink to="/profile" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -160,11 +172,17 @@ export const Sidebar: React.FC = () => {
                   </span>
                   <span>Govt Acquisitions</span>
                 </NavLink>
-                <NavLink to="/transfers" className={linkClass}>
+                <NavLink to="/building-permissions" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    swap_horiz
+                    domain_verification
                   </span>
-                  <span>Transfers &amp; Partitions</span>
+                  <span>Bandhkam Sanctions</span>
+                </NavLink>
+                <NavLink to="/verify-land" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    travel_explore
+                  </span>
+                  <span>Public Title Search</span>
                 </NavLink>
                 <NavLink to="/profile" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">

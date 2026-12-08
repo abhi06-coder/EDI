@@ -13,6 +13,9 @@ export type DocumentType =
   | 'OWNERSHIP_DOCUMENT'
   | 'TAX_RECEIPT'
   | 'SURVEY_MAP'
+  | 'NA_ORDER'
+  | 'BUILDING_PLAN'
+  | 'STRUCTURAL_CERTIFICATE'
   | 'OTHER';
 
 export type DocumentReviewStatus = 'PENDING' | 'UNDER_REVIEW' | 'ACCEPTED' | 'REJECTED';
@@ -55,14 +58,35 @@ export interface Property {
   latitude?: number | null;
   longitude?: number | null;
   boundary?: [number, number][] | null;
+  ulpin?: string | null;
+  khataNumber?: string | null;
+  occupancyClass?: 'CLASS_I' | 'CLASS_II_RESTRICTED' | string;
+  landUseType?: string;
+  chaturseem?: {
+    north?: string;
+    south?: string;
+    east?: string;
+    west?: string;
+  } | null;
+  encumbranceStatus?:
+    | 'CLEAR'
+    | 'BANK_MORTGAGE'
+    | 'COURT_STAY'
+    | 'GOVT_ACQUISITION_FREEZE'
+    | string;
+  encumbranceDetails?: {
+    authorityOrBank?: string;
+    referenceNo?: string;
+    amountInr?: number;
+    remarks?: string;
+    updatedAt?: string;
+  } | null;
   deletionRequested?: boolean;
   deletionStatus?: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
   deletionReason?: string | null;
   deletionOfficerRemarks?: string | null;
   deletionRequestedAt?: string | null;
   deletionReviewedAt?: string | null;
-  parentPropertyId?: string | null;
-  isPartitionedArchived?: boolean;
   owner?: {
     id: string;
     fullName: string;
@@ -403,70 +427,161 @@ export interface GovernmentAcquisition {
   summary?: AcquisitionSummary;
 }
 
-export type TransferType = 'FULL_TRANSFER' | 'SPATIAL_PARTITION';
+export type ConstructionType =
+  | 'NEW_RESIDENTIAL'
+  | 'COMMERCIAL_BUILDING'
+  | 'INDUSTRIAL_SHED'
+  | 'EXTENSION_RENOVATION'
+  | 'COMPOUND_WALL';
 
-export type TransferReason =
-  | 'SALE_DEED'
-  | 'FAMILY_PARTITION'
-  | 'INHERITANCE_VARAS'
-  | 'GIFT_DEED'
-  | 'COURT_DECREE';
-
-export type TransferStatus =
-  | 'PENDING_BUYER_ACCEPTANCE'
-  | 'UNDER_OFFICER_REVIEW'
-  | 'ADDITIONAL_INFO_REQUIRED'
-  | 'APPROVED'
+export type BuildingPermissionStatus =
+  | 'SUBMITTED'
+  | 'UNDER_TECHNICAL_SCRUTINY'
+  | 'CLARIFICATION_REQUIRED'
+  | 'OFFICER_RECOMMENDED'
+  | 'COMMENCEMENT_APPROVED'
+  | 'PLINTH_VERIFIED'
+  | 'OCCUPANCY_GRANTED'
   | 'REJECTED';
 
-export interface PartitionParcelSpec {
-  surveyNumber: string;
-  boundary: [number, number][];
-  areaSqm: number;
+export interface DcrCheckItem {
+  code: string;
+  label: string;
+  passed: boolean;
+  actual: string;
+  required: string;
+  severity: 'PASS' | 'WARNING' | 'BLOCKER';
 }
 
-export interface PartitionPlan {
-  buyerParcel: PartitionParcelSpec;
-  sellerRetainedParcel: PartitionParcelSpec;
+export interface DcrComplianceReport {
+  permissibleFsi: number;
+  proposedFsi: number;
+  fsiPassed: boolean;
+  groundCoveragePercent: number;
+  maxGroundCoveragePercent: number;
+  coveragePassed: boolean;
+  setbacksPassed: boolean;
+  heightPassed: boolean;
+  maxPermissibleHeightMeters: number;
+  rainwaterPassed: boolean;
+  naOrderRequired: boolean;
+  encumbranceClear: boolean;
+  overallDcrPassed: boolean;
+  developmentFeeInr: number;
+  checks: DcrCheckItem[];
 }
 
-export interface OwnershipTransfer {
+export interface AiScrutinyReport {
+  engine: 'GEMINI_MULTIMODAL' | 'DETERMINISTIC_FALLBACK';
+  trustScore: number;
+  riskLevel: 'LOW' | 'MEDIUM' | 'HIGH';
+  extractedMetadata: {
+    surveyNumberFound: string;
+    areaMentioned: string;
+    architectVerified: boolean;
+    documentCountAnalyzed: number;
+  };
+  discrepancies: string[];
+  recommendations: string[];
+  executiveBrief: string;
+  analyzedAt: string;
+}
+
+export interface BuildingPermission {
   id: string;
-  referenceNumber: string;
+  permitNumber: string;
   propertyId: string;
-  transferType: TransferType;
-  reason: TransferReason;
-  sellerId: string;
-  buyerId: string;
-  saleAmount?: number | null;
-  remarks?: string | null;
-  partitionPlan?: PartitionPlan | null;
-  buyerAccepted: boolean;
-  buyerAcceptedAt?: string | null;
-  status: TransferStatus;
-  reviewedById?: string | null;
-  officerRemarks?: string | null;
+  applicantId: string;
+  projectTitle: string;
+  constructionType: ConstructionType;
+  plotAreaSqm: number;
+  proposedBuiltUpAreaSqm: number;
+  groundCoverageSqm: number;
+  proposedFsi: number;
+  permissibleFsi: number;
+  numberOfFloors: number;
+  buildingHeightMeters: number;
+  abuttingRoadWidthMeters: number;
+  setbacks: {
+    frontMeters: number;
+    rearMeters: number;
+    leftMeters: number;
+    rightMeters: number;
+  };
+  architectName: string;
+  architectLicenseNo: string;
+  greenCompliance: {
+    rainwaterHarvesting: boolean;
+    solarRooftop: boolean;
+    sewageTreatment: boolean;
+  };
+  developmentFeeInr: number;
+  dcrComplianceReport: DcrComplianceReport;
+  aiScrutinyReport?: AiScrutinyReport | null;
   supportingDocIds: string[];
   supportingDocuments?: DocumentItem[];
+  status: BuildingPermissionStatus;
+  reviewedById?: string | null;
+  approvedById?: string | null;
+  officerRemarks?: string | null;
+  authorityRemarks?: string | null;
+  ccIssuedAt?: string | null;
+  ocIssuedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   property?: Property;
-  seller?: {
+  applicant?: {
     id: string;
     fullName: string;
     email: string;
     phone?: string | null;
     isKycVerified?: boolean;
   };
-  buyer?: {
-    id: string;
-    fullName: string;
-    email: string;
-    phone?: string | null;
-    isKycVerified?: boolean;
-  };
-  reviewedBy?: {
-    id: string;
-    fullName: string;
+  reviewedBy?: { id: string; fullName: string } | null;
+  approvedBy?: { id: string; fullName: string } | null;
+}
+
+export interface PublicParcelSearchResult {
+  id: string;
+  ulpin?: string | null;
+  surveyNumber: string;
+  khataNumber?: string | null;
+  propertyType: string;
+  occupancyClass: string;
+  landUseType: string;
+  chaturseem?: {
+    north?: string;
+    south?: string;
+    east?: string;
+    west?: string;
   } | null;
+  encumbranceStatus: string;
+  encumbranceSummary?: {
+    authorityOrBank: string | null;
+    referenceNo: string | null;
+    remarks: string | null;
+  } | null;
+  area: number | string;
+  areaUnit: string;
+  village?: string | null;
+  taluka?: string | null;
+  district: string;
+  state: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  boundary?: [number, number][] | null;
+  verificationStatus: string;
+  verificationReference?: string | null;
+  sanctionedBuildingPermits: {
+    id: string;
+    permitNumber: string;
+    projectTitle: string;
+    constructionType: string;
+    proposedFsi: number;
+    permissibleFsi: number;
+    numberOfFloors: number;
+    status: BuildingPermissionStatus;
+    ccIssuedAt?: string | null;
+    ocIssuedAt?: string | null;
+  }[];
 }

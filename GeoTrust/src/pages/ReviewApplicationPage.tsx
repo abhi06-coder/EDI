@@ -88,6 +88,13 @@ export const ReviewApplicationPage: React.FC = () => {
   const [viewingDoc, setViewingDoc] = useState<DocumentItem | null>(null);
   const [reviewingDocId, setReviewingDocId] = useState<string | null>(null);
   const [resolvingDeletion, setResolvingDeletion] = useState(false);
+  const [showEncumbranceModal, setShowEncumbranceModal] = useState(false);
+  const [encStatus, setEncStatus] = useState<'CLEAR' | 'BANK_MORTGAGE' | 'COURT_STAY'>('CLEAR');
+  const [encAuthority, setEncAuthority] = useState('');
+  const [encRefNo, setEncRefNo] = useState('');
+  const [encAmount, setEncAmount] = useState('');
+  const [encRemarks, setEncRemarks] = useState('');
+  const [savingEncumbrance, setSavingEncumbrance] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -122,6 +129,59 @@ export const ReviewApplicationPage: React.FC = () => {
       setError(err.response?.data?.message || 'Error recording review');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleOpenEncumbranceModal = () => {
+    const current = app?.property?.encumbranceStatus;
+    setEncStatus(
+      current === 'BANK_MORTGAGE' || current === 'COURT_STAY' ? current : 'CLEAR'
+    );
+    setEncAuthority(app?.property?.encumbranceDetails?.authorityOrBank || '');
+    setEncRefNo(app?.property?.encumbranceDetails?.referenceNo || '');
+    setEncAmount(
+      app?.property?.encumbranceDetails?.amountInr
+        ? String(app.property.encumbranceDetails.amountInr)
+        : ''
+    );
+    setEncRemarks(app?.property?.encumbranceDetails?.remarks || '');
+    setShowEncumbranceModal(true);
+  };
+
+  const handleSaveEncumbrance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!app?.property) return;
+    setSavingEncumbrance(true);
+    setError(null);
+    try {
+      const res = await propertyService.updateEncumbrance(app.property.id, {
+        encumbranceStatus: encStatus,
+        authorityOrBank: encAuthority.trim() || undefined,
+        referenceNo: encRefNo.trim() || undefined,
+        amountInr: encAmount ? Number(encAmount) : undefined,
+        remarks: encRemarks.trim() || undefined,
+      });
+      if (res.success && res.data) {
+        setApp((prev) =>
+          prev && prev.property
+            ? {
+                ...prev,
+                property: {
+                  ...prev.property,
+                  encumbranceStatus: res.data!.encumbranceStatus,
+                  encumbranceDetails: res.data!.encumbranceDetails,
+                },
+              }
+            : prev
+        );
+        setShowEncumbranceModal(false);
+      } else {
+        setError(res.message || 'Failed to update encumbrance lock.');
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Error updating encumbrance lock.');
+    } finally {
+      setSavingEncumbrance(false);
     }
   };
 
@@ -289,14 +349,42 @@ export const ReviewApplicationPage: React.FC = () => {
         <div className="flex flex-col gap-gutter-lg">
           {/* Parcel & GIS Location */}
           <section className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-[0_8px_24px_-8px_rgba(15,41,46,0.06)] dark:shadow-none p-gutter-lg flex flex-col gap-gutter-md">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
-                Parcel &amp; GIS Location
-              </h2>
-              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                {app.property?.district}, {app.property?.state}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
+                  Parcel &amp; GIS Location
+                </h2>
+                <StatusBadge status={app.property?.encumbranceStatus || 'CLEAR'} />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {app.property?.district}, {app.property?.state}
+                </span>
+                {app.property && (
+                  <button
+                    type="button"
+                    onClick={handleOpenEncumbranceModal}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-mint-emerald transition"
+                  >
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                      gavel
+                    </span>
+                    <span>Encumbrance Lock</span>
+                  </button>
+                )}
+              </div>
             </div>
+
+            {app.property?.ulpin && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-soft-sage/50 dark:bg-luminous-mint/10 border border-mint-emerald/25 dark:border-luminous-mint/25 px-3 py-2">
+                <span className="font-label text-label-sm text-deep-emerald dark:text-luminous-mint">
+                  14-Digit Bhu-Aadhaar (ULPIN)
+                </span>
+                <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                  {app.property.ulpin}
+                </span>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-gutter-sm">
               <div className="rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-3">
@@ -536,6 +624,124 @@ export const ReviewApplicationPage: React.FC = () => {
         mimeType={viewingDoc?.mimeType}
         onClose={() => setViewingDoc(null)}
       />
+
+      {showEncumbranceModal && app.property && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-gutter-md"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="encumbrance-modal-title"
+        >
+          <div className="w-full max-w-lg rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-xl p-gutter-lg flex flex-col gap-gutter-md">
+            <div className="flex items-center justify-between">
+              <h3
+                id="encumbrance-modal-title"
+                className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface"
+              >
+                Manage Encumbrance Lock — {app.property.surveyNumber}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowEncumbranceModal(false)}
+                className="p-1.5 rounded-full hover:bg-light-surface dark:hover:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                aria-label="Close modal"
+              >
+                <span className="material-symbols-outlined text-title-md">close</span>
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEncumbrance} className="flex flex-col gap-gutter-md">
+              <div className="flex flex-col gap-1.5">
+                <label className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Encumbrance / Legal Lock Status *
+                </label>
+                <select
+                  value={encStatus}
+                  onChange={(e) =>
+                    setEncStatus(e.target.value as 'CLEAR' | 'BANK_MORTGAGE' | 'COURT_STAY')
+                  }
+                  className="w-full px-gutter-md py-2.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+                >
+                  <option value="CLEAR">CLEAR — Unencumbered Title</option>
+                  <option value="BANK_MORTGAGE">BANK MORTGAGE — Active Charge / Boja</option>
+                  <option value="COURT_STAY">COURT STAY — Judicial Injunction Lock</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+                <div className="flex flex-col gap-1">
+                  <label className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Bank / Court Authority
+                  </label>
+                  <input
+                    type="text"
+                    value={encAuthority}
+                    onChange={(e) => setEncAuthority(e.target.value)}
+                    placeholder="e.g. SBI Pune / Civil Court"
+                    className="w-full px-gutter-md py-2 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Order / Loan Reference No.
+                  </label>
+                  <input
+                    type="text"
+                    value={encRefNo}
+                    onChange={(e) => setEncRefNo(e.target.value)}
+                    placeholder="e.g. BOJA-2026-881"
+                    className="w-full px-gutter-md py-2 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Charge Amount (INR, optional)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={encAmount}
+                  onChange={(e) => setEncAmount(e.target.value)}
+                  placeholder="e.g. 2500000"
+                  className="w-full px-gutter-md py-2 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Officer Remarks
+                </label>
+                <textarea
+                  rows={2}
+                  value={encRemarks}
+                  onChange={(e) => setEncRemarks(e.target.value)}
+                  placeholder="Details recorded on Mutate/Other Rights (Itar Hakka) column..."
+                  className="w-full px-gutter-md py-2 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowEncumbranceModal(false)}
+                  className="px-4 py-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEncumbrance}
+                  className="px-5 py-2 rounded-full bg-forest-slate dark:bg-luminous-mint text-on-forest-slate dark:text-on-luminous-mint font-label text-label-sm disabled:opacity-50"
+                >
+                  {savingEncumbrance ? 'Updating...' : 'Save Encumbrance Status'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

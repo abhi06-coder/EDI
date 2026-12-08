@@ -34,6 +34,13 @@ export const AddPropertyPage: React.FC = () => {
     pincode: '',
     latitude: '',
     longitude: '',
+    khataNumber: '',
+    occupancyClass: 'CLASS_I',
+    landUseType: 'AGRICULTURAL_DRYLAND',
+    chaturseemNorth: '',
+    chaturseemSouth: '',
+    chaturseemEast: '',
+    chaturseemWest: '',
   });
 
   const [boundaryPoints, setBoundaryPoints] = useState<[number, number][]>([]);
@@ -344,8 +351,27 @@ export const AddPropertyPage: React.FC = () => {
 
     setLoading(true);
     try {
+      const {
+        chaturseemNorth,
+        chaturseemSouth,
+        chaturseemEast,
+        chaturseemWest,
+        ...restForm
+      } = formData;
+      const chaturseem =
+        chaturseemNorth || chaturseemSouth || chaturseemEast || chaturseemWest
+          ? {
+              north: chaturseemNorth.trim() || undefined,
+              south: chaturseemSouth.trim() || undefined,
+              east: chaturseemEast.trim() || undefined,
+              west: chaturseemWest.trim() || undefined,
+            }
+          : null;
+
       const payload = {
-        ...formData,
+        ...restForm,
+        khataNumber: restForm.khataNumber.trim() || undefined,
+        chaturseem,
         area: parseFloat(formData.area),
         latitude: formData.latitude ? parseFloat(formData.latitude) : null,
         longitude: formData.longitude ? parseFloat(formData.longitude) : null,
@@ -608,6 +634,127 @@ export const AddPropertyPage: React.FC = () => {
                 onChange={handleChange}
                 className={inputClass}
               />
+            </div>
+          </div>
+
+          {/* Indian Revenue Metadata & Chaturseem */}
+          <div className="p-gutter-md rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline flex flex-col gap-gutter-md">
+            <div>
+              <h3 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
+                Indian Revenue &amp; 7/12 Metadata (Optional)
+              </h3>
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Khata No., Bhogvatadar occupancy class, NA zone status, and 4-directional Chaturseem boundaries
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="prop-khata" className={labelClass}>
+                  Khata / Account No.
+                </label>
+                <input
+                  id="prop-khata"
+                  type="text"
+                  name="khataNumber"
+                  value={formData.khataNumber}
+                  onChange={handleChange}
+                  placeholder="e.g. KH-409"
+                  className={inputClass}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="prop-occupancy" className={labelClass}>
+                  Occupancy Class (Bhogvatadar)
+                </label>
+                <select
+                  id="prop-occupancy"
+                  name="occupancyClass"
+                  value={formData.occupancyClass}
+                  onChange={handleChange}
+                  className={inputClass}
+                >
+                  <option value="CLASS_I">Class I — Free Alienable Tenure</option>
+                  <option value="CLASS_II_RESTRICTED">Class II — Collector Permission Required</option>
+                </select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="prop-landuse" className={labelClass}>
+                  Land Use / Zone
+                </label>
+                <select
+                  id="prop-landuse"
+                  name="landUseType"
+                  value={formData.landUseType}
+                  onChange={handleChange}
+                  className={inputClass}
+                >
+                  <option value="AGRICULTURAL_DRYLAND">Agricultural (Jirayat / Dryland)</option>
+                  <option value="AGRICULTURAL_IRRIGATED">Agricultural (Bagayat / Irrigated)</option>
+                  <option value="NA_RESIDENTIAL">NA — Residential (Gaothan / R-Zone)</option>
+                  <option value="NA_COMMERCIAL">NA — Commercial (C-Zone)</option>
+                  <option value="NA_INDUSTRIAL">NA — Industrial (I-Zone)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-sm">
+              <div className="flex flex-col gap-1">
+                <label htmlFor="prop-north" className={labelClass}>
+                  North Boundary
+                </label>
+                <input
+                  id="prop-north"
+                  type="text"
+                  name="chaturseemNorth"
+                  value={formData.chaturseemNorth}
+                  onChange={handleChange}
+                  placeholder="e.g. 18m DP Road"
+                  className={inputClass}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor="prop-south" className={labelClass}>
+                  South Boundary
+                </label>
+                <input
+                  id="prop-south"
+                  type="text"
+                  name="chaturseemSouth"
+                  value={formData.chaturseemSouth}
+                  onChange={handleChange}
+                  placeholder="e.g. Gat 143/C-1"
+                  className={inputClass}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor="prop-east" className={labelClass}>
+                  East Boundary
+                </label>
+                <input
+                  id="prop-east"
+                  type="text"
+                  name="chaturseemEast"
+                  value={formData.chaturseemEast}
+                  onChange={handleChange}
+                  placeholder="e.g. Gat 142/B-2"
+                  className={inputClass}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor="prop-west" className={labelClass}>
+                  West Boundary
+                </label>
+                <input
+                  id="prop-west"
+                  type="text"
+                  name="chaturseemWest"
+                  value={formData.chaturseemWest}
+                  onChange={handleChange}
+                  placeholder="e.g. Panchayat Nala"
+                  className={inputClass}
+                />
+              </div>
             </div>
           </div>
 

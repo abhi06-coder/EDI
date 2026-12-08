@@ -2,6 +2,7 @@ import { Response } from 'express';
 import prisma from '../config/database';
 import { AuthRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
+import { mintUlpinFromCentroid } from '../utils/ulpin';
 
 export const getOfficerApplications = async (req: AuthRequest, res: Response) => {
   try {
@@ -29,7 +30,10 @@ export const assignApplication = async (req: AuthRequest, res: Response) => {
       return sendError(res, 'Invalid verification officer ID', 400);
     }
 
-    const app = await prisma.application.findUnique({ where: { id: req.params.id } });
+    const app = await prisma.application.findUnique({
+      where: { id: req.params.id },
+      include: { property: true },
+    });
     if (!app) return sendError(res, 'Application not found', 404);
 
     const previousStatus = app.status;
@@ -84,7 +88,10 @@ export const submitReview = async (req: AuthRequest, res: Response) => {
   }
 
   try {
-    const app = await prisma.application.findUnique({ where: { id: req.params.id } });
+    const app = await prisma.application.findUnique({
+      where: { id: req.params.id },
+      include: { property: true },
+    });
     if (!app) return sendError(res, 'Application not found', 404);
 
     if (app.assignedOfficerId !== req.user!.id) {
@@ -130,6 +137,21 @@ export const submitReview = async (req: AuthRequest, res: Response) => {
             message: `Your application ${app.applicationNumber} has been updated to: ${newStatus.replace(/_/g, ' ')}.`,
           },
         }),
+        ...(decision === 'APPROVED' && !app.property.ulpin
+          ? [
+              prisma.property.update({
+                where: { id: app.propertyId },
+                data: {
+                  ulpin: mintUlpinFromCentroid(
+                    app.property.latitude ? Number(app.property.latitude) : null,
+                    app.property.longitude ? Number(app.property.longitude) : null,
+                    app.property.state,
+                    app.property.id
+                  ),
+                },
+              }),
+            ]
+          : []),
       ]);
     } else {
       await prisma.verificationRecord.create({
@@ -169,7 +191,10 @@ export const updateApplicationStatus = async (req: AuthRequest, res: Response) =
   }
 
   try {
-    const app = await prisma.application.findUnique({ where: { id: req.params.id } });
+    const app = await prisma.application.findUnique({
+      where: { id: req.params.id },
+      include: { property: true },
+    });
     if (!app) return sendError(res, 'Application not found', 404);
 
     await prisma.application.update({

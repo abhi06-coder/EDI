@@ -8,6 +8,7 @@ import {
   ExistingParcelBoundary,
   normalizeBoundaryPoints,
 } from '../utils/spatialOverlap';
+import { mintUlpinFromCentroid } from '../utils/ulpin';
 
 async function loadActiveParcelBoundaries(
   excludePropertyId?: string
@@ -15,7 +16,6 @@ async function loadActiveParcelBoundaries(
   const properties = await prisma.property.findMany({
     where: {
       deletionStatus: { not: 'APPROVED' },
-      isPartitionedArchived: false,
       ...(excludePropertyId ? { id: { not: excludePropertyId } } : {}),
     },
     select: {
@@ -125,6 +125,10 @@ export const addProperty = async (req: AuthRequest, res: Response) => {
       latitude,
       longitude,
       boundary,
+      khataNumber,
+      occupancyClass,
+      landUseType,
+      chaturseem,
     } = req.body;
 
     const normalizedBoundary = normalizeBoundaryPoints(boundary);
@@ -172,6 +176,32 @@ export const addProperty = async (req: AuthRequest, res: Response) => {
       finalLon = Number((sum[1] / validBoundary.length).toFixed(6));
     }
 
+    let ulpinCandidate = mintUlpinFromCentroid(
+      typeof finalLat === 'number' ? finalLat : null,
+      typeof finalLon === 'number' ? finalLon : null,
+      state,
+      `${surveyNumber}:${district}:${Date.now()}`
+    );
+    const existingUlpin = await prisma.property.findUnique({
+      where: { ulpin: ulpinCandidate },
+      select: { id: true },
+    });
+    if (existingUlpin) {
+      ulpinCandidate = `${ulpinCandidate.slice(0, 10)}${String(
+        Math.floor(1000 + Math.random() * 9000)
+      )}`;
+    }
+
+    const sanitizedChaturseem =
+      chaturseem && typeof chaturseem === 'object'
+        ? {
+            north: String(chaturseem.north || '').trim(),
+            south: String(chaturseem.south || '').trim(),
+            east: String(chaturseem.east || '').trim(),
+            west: String(chaturseem.west || '').trim(),
+          }
+        : undefined;
+
     const property = await prisma.property.create({
       data: {
         surveyNumber,
@@ -187,6 +217,20 @@ export const addProperty = async (req: AuthRequest, res: Response) => {
         latitude: finalLat,
         longitude: finalLon,
         boundary: validBoundary ?? undefined,
+        ulpin: ulpinCandidate,
+        khataNumber:
+          typeof khataNumber === 'string' && khataNumber.trim()
+            ? khataNumber.trim()
+            : null,
+        occupancyClass:
+          occupancyClass === 'CLASS_II_RESTRICTED'
+            ? 'CLASS_II_RESTRICTED'
+            : 'CLASS_I',
+        landUseType:
+          typeof landUseType === 'string' && landUseType.trim()
+            ? landUseType.trim()
+            : 'NA_RESIDENTIAL',
+        chaturseem: sanitizedChaturseem,
         createdById: req.user!.id,
         ownerId: req.user!.id,
       },
@@ -214,11 +258,8 @@ export const getProperties = async (req: AuthRequest, res: Response) => {
   const skip = (page - 1) * limit;
 
   try {
-    // ADMIN sees all; USER only sees own properties (excluding archived partitioned parents)
-    const where =
-      req.user!.role === 'ADMIN'
-        ? { isPartitionedArchived: false }
-        : { ownerId: req.user!.id, isPartitionedArchived: false };
+    // ADMIN sees all; USER only sees own properties
+    const where = req.user!.role === 'ADMIN' ? {} : { ownerId: req.user!.id };
 
     const [properties, total] = await Promise.all([
       prisma.property.findMany({
@@ -589,5 +630,109 @@ export const resolvePropertyDeletion = async (req: AuthRequest, res: Response) =
   } catch (err) {
     console.error('resolvePropertyDeletion error:', err);
     return sendError(res, 'Internal server error', 500);
+  }
+};
+
+export const updatePropertyEncumbrance = async (
+  req: AuthRequest,
+  res: Response
+) => {
+  try {
+    const { encumbranceStatus, authorityOrBank, referenceNo, amountInr, remarks } =
+      req.body as {
+        encumbranceStatus?: string;
+        authorityOrBank?: string;
+        referenceNo?: string;
+        amountInr?: number | string | null;
+        remarks?: string;
+      };
+
+    const allowedStatuses = new Set([
+      'CLEAR',
+      'BANK_MORTGAGE',
+      'COURT_STAY',
+      'GOVT_ACQUISITION_FREEZE',
+    ]);
+    if (!encumbranceStatus || !allowedStatuses.has(encumbranceStatus)) {
+      return sendError(
+        res,
+        'Invalid encumbranceStatus. Allowed: CLEAR, BANK_MORTGAGE, COURT_STAY, GOVT_ACQUISITION_FREEZE',
+        400
+      );
+    }
+
+    const property = await prisma.property.findUnique({
+      where: { id: req.params.id },
+    });
+    if (!property) return sendError(res, 'Property not found', 404);
+
+    const encDetails =
+      encumbranceStatus === 'CLEAR'
+        ? null
+        : {
+            authorityOrBank: (authorityOrBank || 'Revenue / Financial Authority').trim(),
+            referenceNo: (referenceNo || 'REF-PENDING').trim(),
+            amountInr:
+              amountInr !== undefined && amountInr !== null && amountInr !== ''
+                ? Number(amountInr)
+                : undefined,
+            remarks: (remarks || 'Encumbrance lock recorded by Officer/Admin').trim(),
+            updatedAt: new Date().toISOString(),
+          };
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const prop = await tx.property.update({
+        where: { id: property.id },
+        data: {
+          encumbranceStatus,
+          encumbranceDetails: encDetails as unknown as object,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: req.user!.id,
+          action: 'UPDATE_PROPERTY_ENCUMBRANCE',
+          entityType: 'PROPERTY',
+          entityId: property.id,
+          details: {
+            surveyNumber: property.surveyNumber,
+            encumbranceStatus,
+            encumbranceDetails: encDetails,
+          },
+        },
+      });
+
+      const notifyUserId = property.ownerId || property.createdById;
+      if (notifyUserId) {
+        await tx.notification.create({
+          data: {
+            userId: notifyUserId,
+            title:
+              encumbranceStatus === 'CLEAR'
+                ? 'Parcel Encumbrance Cleared'
+                : 'Parcel Encumbrance Lock Applied',
+            message:
+              encumbranceStatus === 'CLEAR'
+                ? `Encumbrance on Survey ${property.surveyNumber} has been cleared (CLEAR).`
+                : `Survey ${property.surveyNumber} has been marked ${encumbranceStatus.replace(
+                    /_/g,
+                    ' '
+                  )} (${encDetails?.authorityOrBank || 'Authority'}).`,
+          },
+        });
+      }
+
+      return prop;
+    });
+
+    return sendSuccess(
+      res,
+      `Parcel encumbrance status updated to ${encumbranceStatus}`,
+      updated
+    );
+  } catch (err) {
+    console.error('updatePropertyEncumbrance error:', err);
+    return sendError(res, 'Failed to update property encumbrance', 500);
   }
 };

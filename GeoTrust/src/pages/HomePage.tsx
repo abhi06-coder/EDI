@@ -91,6 +91,15 @@ export const HomePage: React.FC = () => {
                   </Link>
                 </>
               )}
+              <Link
+                to="/verify-land"
+                className="inline-flex items-center justify-center gap-2 px-gutter-lg py-3.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-forest-slate dark:text-luminous-mint border border-mint-emerald/40 dark:border-luminous-mint/40 font-label text-label-lg transition-transform duration-state-change ease-state-change hover:-translate-y-0.5 hover:border-mint-emerald dark:hover:border-luminous-mint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint-emerald"
+              >
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  travel_explore
+                </span>
+                <span>Public Title &amp; ULPIN Search</span>
+              </Link>
             </div>
           </div>
 

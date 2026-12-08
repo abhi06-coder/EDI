@@ -204,7 +204,7 @@ export const verifyKyc = async (req: AuthRequest, res: Response) => {
             decoded.mode === 'DIGILOCKER_OAUTH'
               ? 'DigiLocker OAuth'
               : 'DigiLocker Sandbox'
-          }. Your Verified badge is now active across parcels and transfers.`,
+          }. Your Verified badge is now active across parcels and Bandhkam applications.`,
         },
       });
 

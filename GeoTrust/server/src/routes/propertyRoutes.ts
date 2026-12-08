@@ -9,6 +9,7 @@ import {
   requestPropertyDeletion,
   resolvePropertyDeletion,
   updateProperty,
+  updatePropertyEncumbrance,
   deleteProperty,
 } from '../controllers/propertyController';
 import { authenticate } from '../middleware/auth';
@@ -36,6 +37,11 @@ router.post(
   '/:id/resolve-deletion',
   authorize('VERIFICATION_OFFICER', 'ADMIN'),
   resolvePropertyDeletion
+);
+router.post(
+  '/:id/encumbrance',
+  authorize('VERIFICATION_OFFICER', 'ADMIN'),
+  updatePropertyEncumbrance
 );
 router.delete('/:id', authorize('VERIFICATION_OFFICER', 'ADMIN'), deleteProperty);
 

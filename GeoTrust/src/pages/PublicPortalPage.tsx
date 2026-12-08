@@ -1,0 +1,307 @@
+import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { publicService } from '../services/publicService';
+import { Property, PublicParcelSearchResult } from '../types';
+import { StatusBadge } from '../components/common/StatusBadge';
+import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { PropertyMap } from '../components/map/PropertyMap';
+
+export const PublicPortalPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialQuery =
+    searchParams.get('q') || searchParams.get('survey') || '';
+
+  const [query, setQuery] = useState(initialQuery);
+  const [results, setResults] = useState<PublicParcelSearchResult[]>([]);
+  const [selected, setSelected] = useState<PublicParcelSearchResult | null>(
+    null
+  );
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const runSearch = async (searchText: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await publicService.searchParcels(searchText);
+      if (res.success && Array.isArray(res.data)) {
+        setResults(res.data);
+        setSelected(res.data[0] || null);
+      }
+    } catch (err: any) {
+      setError(
+        err.response?.data?.message || 'Failed to search public registry.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    runSearch(initialQuery);
+  }, []);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSearchParams(query.trim() ? { q: query.trim() } : {});
+    runSearch(query.trim());
+  };
+
+  const selectedAsProperty: Property[] = selected
+    ? [
+        {
+          id: selected.id,
+          createdById: 'public',
+          surveyNumber: selected.surveyNumber,
+          propertyType: selected.propertyType,
+          area: selected.area,
+          areaUnit: selected.areaUnit,
+          address: [selected.village, selected.district, selected.state]
+            .filter(Boolean)
+            .join(', '),
+          village: selected.village,
+          taluka: selected.taluka,
+          district: selected.district,
+          state: selected.state,
+          latitude: selected.latitude,
+          longitude: selected.longitude,
+          boundary: selected.boundary,
+          createdAt: '',
+          updatedAt: '',
+        },
+      ]
+    : [];
+
+  return (
+    <div className="max-w-7xl mx-auto w-full px-gutter-md md:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+      {/* Header + Search Bar */}
+      <section className="rounded-2xl bg-forest-slate text-on-forest-slate p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-md shadow-xl">
+        <div className="inline-flex w-fit items-center gap-2 px-3 py-1 rounded-full bg-mint-emerald/20 border border-luminous-mint/40 font-label text-xs text-luminous-mint">
+          <span className="material-symbols-outlined text-sm" aria-hidden="true">
+            public
+          </span>
+          <span>Public Bhu-Aadhaar (ULPIN) &amp; Bandhkam Verification Portal</span>
+        </div>
+
+        <h1 className="font-display text-headline-lg text-white">
+          Verify Land Title, Encumbrances &amp; Building Sanctions
+        </h1>
+        <p className="font-body text-body-md text-white/80 max-w-2xl">
+          Search any registered parcel by 14-digit ULPIN, Survey / Gat Number, Village, or District to inspect its GIS boundary, Mortgage/Court/Acquisition locks, and sanctioned Commencement / Occupancy Certificates.
+        </p>
+
+        <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2 pt-1">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Enter 14-digit ULPIN, Survey No. (e.g. 142/A-1), or Village..."
+            className="flex-1 px-5 py-3 rounded-full bg-white text-[#0F292E] font-mono text-sm focus:outline-none focus:ring-2 focus:ring-luminous-mint"
+          />
+          <button
+            type="submit"
+            disabled={loading}
+            className="px-6 py-3 rounded-full bg-mint-emerald text-on-mint-emerald font-label text-label-lg font-semibold hover:opacity-95 disabled:opacity-50"
+          >
+            {loading ? 'Searching...' : 'Verify Title'}
+          </button>
+        </form>
+      </section>
+
+      {error && (
+        <div className="rounded-xl bg-soft-coral border border-on-soft-coral/35 p-4 text-on-soft-coral text-sm">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <LoadingSpinner message="Querying public ULPIN registry..." />
+      ) : results.length === 0 ? (
+        <div className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline p-12 text-center text-light-on-surface-variant">
+          No public parcels matched your search query.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-gutter-lg items-start">
+          {/* Result List */}
+          <div className="flex flex-col gap-2">
+            <h2 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface px-1">
+              Matching Parcels ({results.length})
+            </h2>
+            {results.map((item) => {
+              const active = selected?.id === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSelected(item)}
+                  className={`text-left rounded-xl p-4 border transition ${
+                    active
+                      ? 'bg-soft-sage/50 dark:bg-luminous-mint/10 border-mint-emerald shadow-sm'
+                      : 'bg-light-surface-container dark:bg-dark-surface-container border-light-outline dark:border-dark-outline hover:border-mint-emerald/60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-title-md font-bold">
+                      Survey {item.surveyNumber}
+                    </span>
+                    <StatusBadge status={item.encumbranceStatus} />
+                  </div>
+                  <p className="font-mono text-xs text-deep-emerald dark:text-luminous-mint mt-1">
+                    ULPIN: {item.ulpin || 'Pending Mint'}
+                  </p>
+                  <p className="font-body text-xs text-light-on-surface-variant mt-0.5">
+                    {[item.village, item.district, item.state]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Detailed Inspection Card */}
+          {selected && (
+            <div className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline p-gutter-lg flex flex-col gap-gutter-md">
+              <header className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-light-outline dark:border-dark-outline">
+                <div>
+                  <span className="font-mono text-xs text-deep-emerald dark:text-luminous-mint font-semibold">
+                    Bhu-Aadhaar (ULPIN): {selected.ulpin || 'Pending'}
+                  </span>
+                  <h2 className="font-headline text-headline-lg mt-0.5">
+                    Survey {selected.surveyNumber} • {selected.propertyType}
+                  </h2>
+                  <p className="text-xs text-light-on-surface-variant">
+                    {[
+                      selected.village,
+                      selected.taluka,
+                      selected.district,
+                      selected.state,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={selected.verificationStatus} />
+                  <StatusBadge status={selected.encumbranceStatus} />
+                </div>
+              </header>
+
+              {/* Title & Encumbrance Shield */}
+              <div
+                className={`rounded-xl p-4 border text-xs ${
+                  selected.encumbranceStatus === 'CLEAR'
+                    ? 'bg-soft-sage/55 dark:bg-luminous-mint/10 border-mint-emerald/40 text-on-soft-sage dark:text-luminous-mint'
+                    : 'bg-soft-coral/60 dark:bg-soft-coral/15 border-[#EF4444]/45 text-on-soft-coral dark:text-soft-coral'
+                }`}
+              >
+                <div className="font-headline text-title-md flex items-center gap-2">
+                  <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                    {selected.encumbranceStatus === 'CLEAR' ? 'shield' : 'gpp_bad'}
+                  </span>
+                  <span>
+                    Title &amp; Encumbrance Shield:{' '}
+                    {selected.encumbranceStatus.replace(/_/g, ' ')}
+                  </span>
+                </div>
+                {selected.encumbranceSummary && (
+                  <p className="mt-1 font-mono">
+                    Authority/Bank: {selected.encumbranceSummary.authorityOrBank} •
+                    Ref: {selected.encumbranceSummary.referenceNo} —{' '}
+                    {selected.encumbranceSummary.remarks}
+                  </p>
+                )}
+              </div>
+
+              {/* Revenue & Chaturseem Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline p-3">
+                  <span className="text-light-on-surface-variant block">
+                    Area
+                  </span>
+                  <strong className="font-mono">
+                    {selected.area} {selected.areaUnit}
+                  </strong>
+                </div>
+                <div className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline p-3">
+                  <span className="text-light-on-surface-variant block">
+                    Occupancy Class
+                  </span>
+                  <strong className="font-mono">{selected.occupancyClass}</strong>
+                </div>
+                <div className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline p-3">
+                  <span className="text-light-on-surface-variant block">
+                    Land Use Type
+                  </span>
+                  <strong className="font-mono">{selected.landUseType}</strong>
+                </div>
+                <div className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline p-3">
+                  <span className="text-light-on-surface-variant block">
+                    Khata No.
+                  </span>
+                  <strong className="font-mono">
+                    {selected.khataNumber || 'N/A'}
+                  </strong>
+                </div>
+              </div>
+
+              {selected.chaturseem && (
+                <div className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline p-3 text-xs">
+                  <span className="font-label font-semibold block mb-1">
+                    Chaturseem (4-Side Adjoining Boundaries)
+                  </span>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]">
+                    <span>N: {selected.chaturseem.north || '—'}</span>
+                    <span>S: {selected.chaturseem.south || '—'}</span>
+                    <span>E: {selected.chaturseem.east || '—'}</span>
+                    <span>W: {selected.chaturseem.west || '—'}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Satellite Map */}
+              <PropertyMap
+                properties={selectedAsProperty}
+                height="300px"
+                zoom={17}
+              />
+
+              {/* Verified Building Sanction Certificates */}
+              <div className="flex flex-col gap-2">
+                <h3 className="font-headline text-title-md">
+                  Sanctioned Building Permissions (CC / OC) (
+                  {selected.sanctionedBuildingPermits.length})
+                </h3>
+                {selected.sanctionedBuildingPermits.length === 0 ? (
+                  <p className="text-xs text-light-on-surface-variant">
+                    No sanctioned building permits recorded for this parcel.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {selected.sanctionedBuildingPermits.map((bp) => (
+                      <div
+                        key={bp.id}
+                        className="rounded-lg bg-soft-sage/40 dark:bg-luminous-mint/10 border border-mint-emerald/35 p-3 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <strong className="font-mono">{bp.permitNumber}</strong>
+                          <StatusBadge status={bp.status} />
+                        </div>
+                        <p className="font-semibold mt-1">{bp.projectTitle}</p>
+                        <p className="font-mono text-[11px] text-light-on-surface-variant mt-0.5">
+                          FSI {bp.proposedFsi}/{bp.permissibleFsi} •{' '}
+                          {bp.numberOfFloors} Floors
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

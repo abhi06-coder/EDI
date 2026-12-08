@@ -139,22 +139,7 @@ export const viewDocumentFile = async (req: AuthRequest, res: Response) => {
     const isUploader = doc.uploadedById === req.user!.id;
     const isPropertyOwner = doc.property?.ownerId === req.user!.id;
 
-    let isTransferParty = false;
     if (!isPrivileged && !isUploader && !isPropertyOwner) {
-      const transfers = await prisma.ownershipTransfer.findMany({
-        where: {
-          OR: [{ sellerId: req.user!.id }, { buyerId: req.user!.id }],
-        },
-        select: { supportingDocIds: true },
-      });
-      isTransferParty = transfers.some(
-        (t) =>
-          Array.isArray(t.supportingDocIds) &&
-          t.supportingDocIds.includes(doc.id)
-      );
-    }
-
-    if (!isPrivileged && !isUploader && !isPropertyOwner && !isTransferParty) {
       return sendError(res, 'Access denied', 403);
     }
 

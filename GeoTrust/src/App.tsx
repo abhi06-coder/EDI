@@ -63,8 +63,15 @@ const AcquisitionPage = lazy(() =>
     default: m.AcquisitionPage,
   }))
 );
-const TransfersPage = lazy(() =>
-  import('./pages/TransfersPage').then((m) => ({ default: m.TransfersPage }))
+const BuildingPermissionsPage = lazy(() =>
+  import('./pages/BuildingPermissionsPage').then((m) => ({
+    default: m.BuildingPermissionsPage,
+  }))
+);
+const PublicPortalPage = lazy(() =>
+  import('./pages/PublicPortalPage').then((m) => ({
+    default: m.PublicPortalPage,
+  }))
 );
 const ProfilePage = lazy(() =>
   import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage }))
@@ -196,13 +203,14 @@ export const App: React.FC = () => {
                     }
                   />
                   <Route
-                    path="/transfers"
+                    path="/building-permissions"
                     element={
                       <ProtectedRoute roles={['USER', 'VERIFICATION_OFFICER', 'ADMIN']}>
-                        <TransfersPage />
+                        <BuildingPermissionsPage />
                       </ProtectedRoute>
                     }
                   />
+                  <Route path="/verify-land" element={<PublicPortalPage />} />
                   <Route
                     path="/profile"
                     element={

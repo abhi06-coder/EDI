@@ -28,6 +28,9 @@ enum DocumentType {
   OWNERSHIP_DOCUMENT
   TAX_RECEIPT
   SURVEY_MAP
+  NA_ORDER
+  BUILDING_PLAN
+  STRUCTURAL_CERTIFICATE
   OTHER
 }
 
@@ -71,12 +74,13 @@ model User {
   notifications          Notification[]
   auditLogs              AuditLog[]
   statusChanges          ApplicationStatusHistory[]
-  roadCorridors          RoadCorridor[]
-  governmentAcquisitions GovernmentAcquisition[]    @relation("AcquisitionCreator")
-  verifiedAcquisitions   GovernmentAcquisition[]    @relation("AcquisitionVerifier")
-  transfersAsSeller      OwnershipTransfer[]        @relation("TransferSeller")
-  transfersAsBuyer       OwnershipTransfer[]        @relation("TransferBuyer")
-  reviewedTransfers      OwnershipTransfer[]        @relation("TransferReviewer")
+  roadCorridors               RoadCorridor[]
+  governmentAcquisitions      GovernmentAcquisition[]    @relation("AcquisitionCreator")
+  verifiedAcquisitions        GovernmentAcquisition[]    @relation("AcquisitionVerifier")
+  buildingPermissions         BuildingPermission[]       @relation("PermitApplicant")
+  reviewedBuildingPermissions BuildingPermission[]       @relation("PermitOfficer")
+  approvedBuildingPermissions BuildingPermission[]       @relation("PermitAuthority")
+  acquisitionClaims           AcquisitionClaim[]
 
   @@index([email])
   @@map("users")
@@ -99,25 +103,32 @@ model Property {
   latitude               Decimal?  @db.Decimal(10, 7)
   longitude              Decimal?  @db.Decimal(10, 7)
   boundary               Json?
+  ulpin                  String?   @unique @db.VarChar(20)
+  khataNumber            String?   @db.VarChar(50)
+  occupancyClass         String    @default("CLASS_I") @db.VarChar(30)
+  landUseType            String    @default("NA_RESIDENTIAL") @db.VarChar(40)
+  chaturseem             Json?
+  encumbranceStatus      String    @default("CLEAR") @db.VarChar(35)
+  encumbranceDetails     Json?
   deletionRequested      Boolean   @default(false)
   deletionStatus         String    @default("NONE") @db.VarChar(20)
   deletionReason         String?
   deletionOfficerRemarks String?
   deletionRequestedAt    DateTime? @db.Timestamptz
   deletionReviewedAt     DateTime? @db.Timestamptz
-  parentPropertyId       String?
-  isPartitionedArchived  Boolean   @default(false)
   createdAt              DateTime  @default(now()) @db.Timestamptz
-  updatedAt    DateTime @updatedAt @db.Timestamptz
+  updatedAt              DateTime  @updatedAt @db.Timestamptz
 
-  owner              User?               @relation("PropertyOwner", fields: [ownerId], references: [id])
-  createdBy          User                @relation("PropertyCreator", fields: [createdById], references: [id])
-  applications       Application[]
-  documents          Document[]
-  ownershipTransfers OwnershipTransfer[]
+  owner               User?                @relation("PropertyOwner", fields: [ownerId], references: [id])
+  createdBy           User                 @relation("PropertyCreator", fields: [createdById], references: [id])
+  applications        Application[]
+  documents           Document[]
+  buildingPermissions BuildingPermission[]
+  acquisitionClaims   AcquisitionClaim[]
 
   @@index([surveyNumber])
   @@index([district])
+  @@index([ulpin])
   @@map("properties")
 }
 
@@ -286,8 +297,9 @@ model GovernmentAcquisition {
   createdAt           DateTime  @default(now()) @db.Timestamptz
   updatedAt           DateTime  @updatedAt @db.Timestamptz
 
-  createdBy  User  @relation("AcquisitionCreator", fields: [createdById], references: [id])
-  verifiedBy User? @relation("AcquisitionVerifier", fields: [verifiedById], references: [id])
+  createdBy  User               @relation("AcquisitionCreator", fields: [createdById], references: [id])
+  verifiedBy User?              @relation("AcquisitionVerifier", fields: [verifiedById], references: [id])
+  claims     AcquisitionClaim[]
 
   @@index([createdById])
   @@index([verifiedById])
@@ -295,34 +307,72 @@ model GovernmentAcquisition {
   @@map("government_acquisitions")
 }
 
-model OwnershipTransfer {
-  id               String    @id @default(uuid())
-  referenceNumber  String    @unique @db.VarChar(30)
-  propertyId       String
-  transferType     String    @db.VarChar(30)
-  reason           String    @db.VarChar(50)
-  sellerId         String
-  buyerId          String
-  saleAmount       Float?
-  remarks          String?
-  partitionPlan    Json?
-  buyerAccepted    Boolean   @default(false)
-  buyerAcceptedAt  DateTime? @db.Timestamptz
-  status           String    @default("PENDING_BUYER_ACCEPTANCE") @db.VarChar(40)
-  reviewedById     String?
-  officerRemarks   String?
-  supportingDocIds Json
-  createdAt        DateTime  @default(now()) @db.Timestamptz
-  updatedAt        DateTime  @updatedAt @db.Timestamptz
+model AcquisitionClaim {
+  id                String   @id @default(uuid())
+  acquisitionId     String
+  propertyId        String
+  ownerId           String
+  claimType         String   @default("COMPENSATION_ACCEPTANCE") @db.VarChar(40)
+  remarks           String?
+  bonusStructureInr Float    @default(0)
+  bankAccountMasked String?  @db.VarChar(40)
+  ifscCode          String?  @db.VarChar(20)
+  payoutStatus      String   @default("PENDING_REVIEW") @db.VarChar(30)
+  utrNumber         String?  @db.VarChar(60)
+  officerResolution String?
+  createdAt         DateTime @default(now()) @db.Timestamptz
+  updatedAt         DateTime @updatedAt @db.Timestamptz
+
+  acquisition GovernmentAcquisition @relation(fields: [acquisitionId], references: [id])
+  property    Property              @relation(fields: [propertyId], references: [id])
+  owner       User                  @relation(fields: [ownerId], references: [id])
+
+  @@index([acquisitionId])
+  @@index([propertyId])
+  @@index([ownerId])
+  @@map("acquisition_claims")
+}
+
+model BuildingPermission {
+  id                      String    @id @default(uuid())
+  permitNumber            String    @unique @db.VarChar(30)
+  propertyId              String
+  applicantId             String
+  projectTitle            String    @db.VarChar(180)
+  constructionType        String    @db.VarChar(40)
+  plotAreaSqm             Float
+  proposedBuiltUpAreaSqm  Float
+  groundCoverageSqm       Float
+  proposedFsi             Float
+  permissibleFsi          Float
+  numberOfFloors          Int
+  buildingHeightMeters    Float
+  abuttingRoadWidthMeters Float
+  setbacks                Json
+  architectName           String    @db.VarChar(120)
+  architectLicenseNo      String    @db.VarChar(60)
+  greenCompliance         Json
+  developmentFeeInr       Float
+  dcrComplianceReport     Json
+  aiScrutinyReport        Json?
+  supportingDocIds        Json
+  status                  String    @default("SUBMITTED") @db.VarChar(40)
+  reviewedById            String?
+  approvedById            String?
+  officerRemarks          String?
+  authorityRemarks        String?
+  ccIssuedAt              DateTime? @db.Timestamptz
+  ocIssuedAt              DateTime? @db.Timestamptz
+  createdAt               DateTime  @default(now()) @db.Timestamptz
+  updatedAt               DateTime  @updatedAt @db.Timestamptz
 
   property   Property @relation(fields: [propertyId], references: [id])
-  seller     User     @relation("TransferSeller", fields: [sellerId], references: [id])
-  buyer      User     @relation("TransferBuyer", fields: [buyerId], references: [id])
-  reviewedBy User?    @relation("TransferReviewer", fields: [reviewedById], references: [id])
+  applicant  User     @relation("PermitApplicant", fields: [applicantId], references: [id])
+  reviewedBy User?    @relation("PermitOfficer", fields: [reviewedById], references: [id])
+  approvedBy User?    @relation("PermitAuthority", fields: [approvedById], references: [id])
 
   @@index([propertyId])
-  @@index([sellerId])
-  @@index([buyerId])
+  @@index([applicantId])
   @@index([status])
-  @@map("ownership_transfers")
+  @@map("building_permissions")
 }

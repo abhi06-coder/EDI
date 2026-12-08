@@ -83,7 +83,7 @@ export const ProfilePage: React.FC = () => {
         updateUser(res.data);
         setShowKycModal(false);
         setSuccessMsg(
-          'Citizen Identity attested via DigiLocker! Your Verified badge is now active across properties, transfers, and officer review queues.'
+          'Citizen Identity attested via DigiLocker! Your Verified badge is now active across properties, building permissions, and officer review queues.'
         );
       } else {
         setError(res.message || 'Verification failed.');
@@ -106,7 +106,7 @@ export const ProfilePage: React.FC = () => {
           Citizen Profile &amp; DigiLocker e-KYC
         </h1>
         <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          Manage your account identity and DigiLocker attestation for trusted property verification and ownership transfers.
+          Manage your account identity and DigiLocker attestation for trusted property verification and building permissions.
         </p>
       </header>
 
@@ -194,7 +194,7 @@ export const ProfilePage: React.FC = () => {
             </div>
 
             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-2 leading-relaxed">
-              Linking DigiLocker attests your legal name and consent for land parcel registration, RFCTLARR compensation notices, and Seller/Buyer ownership transfers. GeoTrust stores only a non-reversible SHA-256 hash—never raw Aadhaar or PAN digits.
+              Linking DigiLocker attests your legal name and consent for land parcel registration, building permissions, and RFCTLARR compensation notices. GeoTrust stores only a non-reversible SHA-256 hash—never raw Aadhaar or PAN digits.
             </p>
           </div>
 

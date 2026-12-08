@@ -14,7 +14,7 @@ const ROLE_TABS: {
     role: 'USER',
     label: 'Citizen',
     description:
-      'Manage your land parcels, track verification requests, and initiate transfers',
+      'Manage your land parcels, track verification requests, and apply for building permissions',
   },
   {
     role: 'VERIFICATION_OFFICER',

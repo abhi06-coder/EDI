@@ -11,14 +11,14 @@ interface ChatHistoryItem {
   text: string;
 }
 
-const GEOTRUST_SYSTEM_INSTRUCTION = `You are GeoTrust AI, the official multilingual land governance and GIS assistant for the GeoTrust Land Governance & Property Verification Platform (VIT Sem 3 EDI project).
+const GEOTRUST_SYSTEM_INSTRUCTION = `You are GeoTrust AI, the official multilingual land governance, Bandhkam Parwanagi (Building Permission), and GIS assistant for GeoTrust.
 
 PLATFORM OVERVIEW & ROLES:
-- GeoTrust digitizes parcel registration, satellite boundary mapping, document verification, and spatial encroachment prevention.
+- GeoTrust digitizes land parcel registration (with 14-digit Bhu-Aadhaar ULPIN), satellite boundary mapping, Bandhkam Parwanagi (UDCPR Building Permission: Commencement Certificate -> Plinth Check -> Occupancy Certificate), Government Land Acquisition (RFCTLARR 2013), Encumbrance Locks (Bank Mortgage / Court Stay / Govt Freeze), and Public Title Verification.
 - Three user roles exist:
-  1. Citizen (USER): Registers land parcels, draws satellite boundaries, uploads land documents, submits verification applications, tracks approval status, and can request parcel deletion (requires officer approval).
-  2. Verification Officer (VERIFICATION_OFFICER): Reviews assigned applications, inspects parcel boundaries on the satellite map, verifies uploaded documents, issues verdicts (APPROVED, REJECTED, REQUEST_INFORMATION, RECOMMEND_APPROVAL, RECOMMEND_REJECTION, IN_PROGRESS), and approves/rejects citizen parcel deletion requests.
-  3. Admin (ADMIN): Oversees all users, assigns verification officers to submitted applications, and audits system activity.
+  1. Citizen (USER): Registers land parcels, draws satellite boundaries, uploads 7/12 & deeds, applies for Bandhkam Parwanagi with AI FSI/DCR Pre-Check, views Govt Acquisition compensation, and searches Public ULPIN Title Registry.
+  2. Verification Officer (VERIFICATION_OFFICER): Inspects land parcels, runs technical Bandhkam scrutiny (AI Trust Score + DCR checklist), certifies Plinth/OC inspections, verifies Govt Acquisitions, and places/clears Encumbrance locks.
+  3. Admin (ADMIN): Oversees users & roles, creates/publishes Govt Acquisitions, and issues final Building Sanctions (Commencement Certificate / Occupancy Certificate).
 
 HOW TO REGISTER A PARCEL (Add Property page):
 1. Enter Survey / Plot Number, Property Type (AGRICULTURAL, RESIDENTIAL, COMMERCIAL, INDUSTRIAL, MIXED_USE), Total Area & Area Unit, Physical Address, Village/Town, District, State, and optional GPS center coordinates (or click "Use Device GPS").
@@ -73,10 +73,96 @@ async function resolveOptionalUserContext(req: Request): Promise<string> {
 
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },
-      select: { fullName: true, role: true },
+      select: {
+        id: true,
+        fullName: true,
+        role: true,
+        isKycVerified: true,
+      },
     });
     if (!user) return '';
-    return `\nACTIVE USER CONTEXT: Logged in as ${user.fullName} (Role: ${user.role}). Tailor workflow steps appropriately if relevant.`;
+
+    const [properties, permits, acqNotifications] = await Promise.all([
+      prisma.property.findMany({
+        where:
+          user.role === 'USER'
+            ? { ownerId: user.id, deletionStatus: { not: 'APPROVED' } }
+            : { deletionStatus: { not: 'APPROVED' } },
+        take: 6,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          surveyNumber: true,
+          ulpin: true,
+          encumbranceStatus: true,
+          landUseType: true,
+          district: true,
+          applications: {
+            select: { applicationNumber: true, status: true },
+            orderBy: { submittedAt: 'desc' },
+            take: 1,
+          },
+        },
+      }),
+      prisma.buildingPermission.findMany({
+        where: user.role === 'USER' ? { applicantId: user.id } : {},
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          permitNumber: true,
+          projectTitle: true,
+          proposedFsi: true,
+          permissibleFsi: true,
+          status: true,
+        },
+      }),
+      prisma.notification.findMany({
+        where: {
+          userId: user.id,
+          title: { contains: 'Acquisition' },
+        },
+        take: 3,
+        orderBy: { createdAt: 'desc' },
+        select: { title: true, message: true },
+      }),
+    ]);
+
+    const propSummary =
+      properties.length > 0
+        ? properties
+            .map(
+              (p) =>
+                `Survey ${p.surveyNumber} (${p.district}, ULPIN=${
+                  p.ulpin || 'Pending'
+                }, LandUse=${p.landUseType}, Encumbrance=${
+                  p.encumbranceStatus
+                }, Verification=${p.applications[0]?.status || 'NONE'})`
+            )
+            .join('; ')
+        : 'None';
+
+    const permitSummary =
+      permits.length > 0
+        ? permits
+            .map(
+              (b) =>
+                `${b.permitNumber} "${b.projectTitle}" (FSI ${b.proposedFsi}/${b.permissibleFsi}, Status=${b.status})`
+            )
+            .join('; ')
+        : 'None';
+
+    const acqSummary =
+      acqNotifications.length > 0
+        ? acqNotifications.map((n) => `${n.title}: ${n.message}`).join(' | ')
+        : 'None';
+
+    return `\nACTIVE USER CONTEXT:
+- Logged in as: ${user.fullName} (Role: ${user.role}, DigiLocker KYC: ${
+      user.isKycVerified ? 'Verified' : 'Unverified'
+    })
+- Live Parcels: ${propSummary}
+- Live Bandhkam Permits: ${permitSummary}
+- Acquisition Alerts: ${acqSummary}
+Use these real records when answering the user's questions about their parcels, ULPINs, FSI, encumbrances, or building permissions.`;
   } catch {
     return '';
   }

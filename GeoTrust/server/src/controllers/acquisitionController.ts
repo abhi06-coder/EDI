@@ -180,7 +180,6 @@ async function fetchActiveProperties(): Promise<ActivePropertyRow[]> {
   const properties = await prisma.property.findMany({
     where: {
       deletionStatus: { not: 'APPROVED' },
-      isPartitionedArchived: false,
     },
     select: {
       id: true,
@@ -739,6 +738,22 @@ export const createAcquisition = async (req: AuthRequest, res: Response) => {
         },
       });
 
+      if (analysis.affectedParcels.length > 0) {
+        const affectedIds = analysis.affectedParcels.map((p) => p.propertyId);
+        await tx.property.updateMany({
+          where: { id: { in: affectedIds } },
+          data: {
+            encumbranceStatus: 'GOVT_ACQUISITION_FREEZE',
+            encumbranceDetails: {
+              authorityOrBank: `Govt Acquisition: ${acquisition.projectName}`,
+              referenceNo: acquisition.projectCode || acquisition.id.slice(0, 8).toUpperCase(),
+              remarks: `Parcel lies inside ${acquisition.projectCategory.replace(/_/g, ' ')} zone.`,
+              updatedAt: new Date().toISOString(),
+            } as unknown as object,
+          },
+        });
+      }
+
       const officers = await tx.user.findMany({
         where: { isActive: true, role: 'VERIFICATION_OFFICER' },
         select: { id: true },
@@ -963,6 +978,22 @@ export const publishAcquisition = async (req: AuthRequest, res: Response) => {
           },
         },
       });
+
+      if (analysis.affectedParcels.length > 0) {
+        const affectedIds = analysis.affectedParcels.map((p) => p.propertyId);
+        await tx.property.updateMany({
+          where: { id: { in: affectedIds } },
+          data: {
+            encumbranceStatus: 'GOVT_ACQUISITION_FREEZE',
+            encumbranceDetails: {
+              authorityOrBank: `Govt Acquisition Award: ${acq.projectName}`,
+              referenceNo: acq.projectCode || acq.id.slice(0, 8).toUpperCase(),
+              remarks: 'RFCTLARR 2013 Award Published — Construction & transfer frozen.',
+              updatedAt: new Date().toISOString(),
+            } as unknown as object,
+          },
+        });
+      }
 
       const ownerNotifications = analysis.affectedParcels
         .filter((p) => Boolean(p.owner?.id))

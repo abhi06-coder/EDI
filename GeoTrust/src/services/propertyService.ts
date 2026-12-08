@@ -74,4 +74,25 @@ export const propertyService = {
     );
     return res.data;
   },
+
+  async updateEncumbrance(
+    id: string,
+    payload: {
+      encumbranceStatus:
+        | 'CLEAR'
+        | 'BANK_MORTGAGE'
+        | 'COURT_STAY'
+        | 'GOVT_ACQUISITION_FREEZE';
+      authorityOrBank?: string;
+      referenceNo?: string;
+      amountInr?: number | string | null;
+      remarks?: string;
+    }
+  ) {
+    const res = await api.post<ApiResponse<Property>>(
+      `/properties/${id}/encumbrance`,
+      payload
+    );
+    return res.data;
+  },
 };

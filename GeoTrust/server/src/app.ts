@@ -19,7 +19,8 @@ import aiRoutes from './routes/aiRoutes';
 import roadRoutes from './routes/roadRoutes';
 import kycRoutes from './routes/kycRoutes';
 import acquisitionRoutes from './routes/acquisitionRoutes';
-import transferRoutes from './routes/transferRoutes';
+import buildingRoutes from './routes/buildingRoutes';
+import publicRoutes from './routes/publicRoutes';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -91,7 +92,8 @@ app.use('/api/ai', aiRoutes);
 app.use('/api/roads', roadRoutes);
 app.use('/api/kyc', kycRoutes);
 app.use('/api/acquisitions', acquisitionRoutes);
-app.use('/api/transfers', transferRoutes);
+app.use('/api/building-permissions', buildingRoutes);
+app.use('/api/public', publicRoutes);
 
 // ─── Global Error Handler ──────────────────────────────────────────
 app.use(
