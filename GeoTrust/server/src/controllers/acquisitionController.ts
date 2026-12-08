@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import {
   area,
+  bbox,
   buffer,
   centroid,
   featureCollection,
@@ -127,6 +128,7 @@ interface ActivePropertyRow {
   longitude: unknown;
   boundary: [number, number][];
   polygon: Feature<Polygon>;
+  bboxCoords: [number, number, number, number];
   totalParcelAreaSqm: number;
   verificationStatus: string;
   encumbranceStatus: string;
@@ -236,6 +238,7 @@ async function fetchActiveProperties(): Promise<ActivePropertyRow[]> {
       longitude: prop.longitude,
       boundary: validBoundary,
       polygon: poly,
+      bboxCoords: bbox(poly) as [number, number, number, number],
       totalParcelAreaSqm,
       verificationStatus: prop.applications[0]?.status || 'REGISTERED',
       encumbranceStatus: prop.encumbranceStatus || 'CLEAR',
@@ -347,10 +350,21 @@ function analyzeAcquisitionAgainstParcels(params: {
       precomputedPolygon
     );
 
+  const zoneBbox = bbox(zonePoly) as [number, number, number, number];
   const rawAffected: Omit<AcquisitionParcelImpact, 'sequenceIndex'>[] = [];
 
   for (const prop of activeProperties) {
     try {
+      const [pMinX, pMinY, pMaxX, pMaxY] = prop.bboxCoords;
+      if (
+        pMaxX < zoneBbox[0] ||
+        pMinX > zoneBbox[2] ||
+        pMaxY < zoneBbox[1] ||
+        pMinY > zoneBbox[3]
+      ) {
+        continue;
+      }
+
       const intersection = intersect(
         featureCollection([zonePoly, prop.polygon])
       );

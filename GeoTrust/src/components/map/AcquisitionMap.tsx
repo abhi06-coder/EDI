@@ -109,6 +109,20 @@ const ClickBridge: React.FC<{
   return null;
 };
 
+const AcquisitionZoomTracker: React.FC<{
+  onZoomChange: (zoom: number) => void;
+}> = ({ onZoomChange }) => {
+  const map = useMapEvents({
+    zoomend() {
+      onZoomChange(map.getZoom());
+    },
+  });
+  useEffect(() => {
+    onZoomChange(map.getZoom());
+  }, [map, onZoomChange]);
+  return null;
+};
+
 const BoundsSync: React.FC<{
   waypoints: RoadWaypoint[];
   nearbyParcels: NearbyBoundary[];
@@ -185,6 +199,7 @@ export const AcquisitionMap: React.FC<AcquisitionMapProps> = ({
   const [showLabels, setShowLabels] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [flyTarget, setFlyTarget] = useState<FlyTarget | null>(null);
+  const [currentZoom, setCurrentZoom] = useState(16);
 
   const isDraggingRef = useRef(false);
   const lastDragEndAtRef = useRef(0);
@@ -355,10 +370,12 @@ export const AcquisitionMap: React.FC<AcquisitionMapProps> = ({
       <MapContainer
         center={initialCenter}
         zoom={16}
+        preferCanvas={true}
         scrollWheelZoom={true}
         style={{ height: '100%', width: '100%' }}
       >
         <MapFlyController target={flyTarget} />
+        <AcquisitionZoomTracker onZoomChange={setCurrentZoom} />
         <MapSizeInvalidator isFullscreen={isFullscreen} />
         <MapTileLayers mode={layerMode} showLabels={showLabels} />
         <ClickBridge
@@ -379,6 +396,8 @@ export const AcquisitionMap: React.FC<AcquisitionMapProps> = ({
         {nearbyParcels.map((parcel) => {
           if (parcel.boundary.length < 3) return null;
           const isAffected = affectedIds.has(parcel.id);
+          const showPermanentLabel =
+            currentZoom >= 14 || isAffected || parcel.id === focusedParcelId;
           return (
             <Polygon
               key={`parcel-${parcel.id}`}
@@ -400,13 +419,22 @@ export const AcquisitionMap: React.FC<AcquisitionMapProps> = ({
                     }
               }
             >
-              <Tooltip
-                permanent
-                direction="center"
-                className="geotrust-parcel-label"
-              >
-                <span>Survey {parcel.surveyNumber}</span>
-              </Tooltip>
+              {showPermanentLabel ? (
+                <Tooltip
+                  key="perm"
+                  permanent
+                  direction="center"
+                  className="geotrust-parcel-label"
+                >
+                  <span>Survey {parcel.surveyNumber}</span>
+                </Tooltip>
+              ) : (
+                <Tooltip key="hover" sticky direction="top" opacity={0.9}>
+                  <span className="font-mono text-[11px] font-semibold">
+                    Survey {parcel.surveyNumber}
+                  </span>
+                </Tooltip>
+              )}
             </Polygon>
           );
         })}

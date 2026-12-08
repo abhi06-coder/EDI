@@ -187,20 +187,19 @@ export const AcquisitionPage: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled([
-      isCitizen
+    Promise.all([
+      (isCitizen
         ? propertyService.getProperties(1, 100)
-        : propertyService.getNearbyBoundaries(),
-      acquisitionService.getAll(),
+        : propertyService.getNearbyBoundaries()
+      ).catch(() => null),
+      acquisitionService.getAll().catch(() => null),
     ])
       .then(([parcelsRes, acqRes]) => {
         if (!active) return;
 
-        if (parcelsRes.status === 'fulfilled' && parcelsRes.value.success) {
-          if (isCitizen && Array.isArray(parcelsRes.value.data)) {
-            const ownBoundaries: NearbyBoundary[] = (
-              parcelsRes.value.data as any[]
-            )
+        if (parcelsRes?.success) {
+          if (isCitizen && Array.isArray(parcelsRes.data)) {
+            const ownBoundaries: NearbyBoundary[] = (parcelsRes.data as any[])
               .filter(
                 (p) =>
                   Array.isArray(p.boundary) &&
@@ -216,17 +215,13 @@ export const AcquisitionPage: React.FC = () => {
                 boundary: p.boundary,
               }));
             setNearbyParcels(ownBoundaries);
-          } else if (Array.isArray(parcelsRes.value.data)) {
-            setNearbyParcels(parcelsRes.value.data as NearbyBoundary[]);
+          } else if (Array.isArray(parcelsRes.data)) {
+            setNearbyParcels(parcelsRes.data as NearbyBoundary[]);
           }
         }
 
-        if (
-          acqRes.status === 'fulfilled' &&
-          acqRes.value.success &&
-          Array.isArray(acqRes.value.data)
-        ) {
-          const list = acqRes.value.data;
+        if (acqRes?.success && Array.isArray(acqRes.data)) {
+          const list = acqRes.data;
           setSavedProjects(list);
           if (list.length > 0 && !isAdmin) {
             loadProjectDetails(list[0].id);
@@ -678,12 +673,6 @@ export const AcquisitionPage: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  if (loading) {
-    return (
-      <LoadingSpinner message="Loading Government Land Acquisition Portal..." />
-    );
-  }
-
   return (
     <div className="flex flex-col gap-gutter-lg">
       {/* Header */}
@@ -997,18 +986,24 @@ export const AcquisitionPage: React.FC = () => {
             </span>
           </div>
 
-          <AcquisitionMap
-            selectionMode={selectionMode}
-            waypoints={waypoints}
-            widthMeters={widthMeters}
-            acquisitionPolygon={analysis?.acquisitionPolygon || null}
-            nearbyParcels={nearbyParcels}
-            affectedParcels={mapAffectedParcels}
-            canEdit={false}
-            focusedParcelId={focusedParcelId}
-            focusTrigger={focusTrigger}
-            height="520px"
-          />
+          {loading ? (
+            <div className="h-[520px] rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline flex flex-col items-center justify-center gap-3 animate-pulse">
+              <LoadingSpinner message="Loading satellite map & parcel polygons..." />
+            </div>
+          ) : (
+            <AcquisitionMap
+              selectionMode={selectionMode}
+              waypoints={waypoints}
+              widthMeters={widthMeters}
+              acquisitionPolygon={analysis?.acquisitionPolygon || null}
+              nearbyParcels={nearbyParcels}
+              affectedParcels={mapAffectedParcels}
+              canEdit={false}
+              focusedParcelId={focusedParcelId}
+              focusTrigger={focusTrigger}
+              height="520px"
+            />
+          )}
         </div>
       ) : (
         /* ADMIN OR OFFICER SPLIT WORKSPACE */
@@ -1561,24 +1556,30 @@ export const AcquisitionPage: React.FC = () => {
               </span>
             </div>
 
-            <AcquisitionMap
-              selectionMode={selectionMode}
-              waypoints={waypoints}
-              widthMeters={widthMeters}
-              acquisitionPolygon={analysis?.acquisitionPolygon || null}
-              nearbyParcels={nearbyParcels}
-              affectedParcels={mapAffectedParcels}
-              canEdit={isAdmin}
-              focusedParcelId={focusedParcelId}
-              focusTrigger={focusTrigger}
-              onAddPoint={handleAddPoint}
-              onUpdatePoint={handleUpdatePoint}
-              onUndoPoint={() => {
-                setSelectedId('');
-                setSelectedProject(null);
-                setWaypoints((p) => p.slice(0, -1));
-              }}
-            />
+            {loading ? (
+              <div className="h-[540px] rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline flex flex-col items-center justify-center gap-3 animate-pulse">
+                <LoadingSpinner message="Loading satellite map & parcel polygons..." />
+              </div>
+            ) : (
+              <AcquisitionMap
+                selectionMode={selectionMode}
+                waypoints={waypoints}
+                widthMeters={widthMeters}
+                acquisitionPolygon={analysis?.acquisitionPolygon || null}
+                nearbyParcels={nearbyParcels}
+                affectedParcels={mapAffectedParcels}
+                canEdit={isAdmin}
+                focusedParcelId={focusedParcelId}
+                focusTrigger={focusTrigger}
+                onAddPoint={handleAddPoint}
+                onUpdatePoint={handleUpdatePoint}
+                onUndoPoint={() => {
+                  setSelectedId('');
+                  setSelectedProject(null);
+                  setWaypoints((p) => p.slice(0, -1));
+                }}
+              />
+            )}
           </div>
         </section>
       )}

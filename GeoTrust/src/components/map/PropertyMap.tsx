@@ -343,6 +343,20 @@ export const MapSizeInvalidator: React.FC<{ isFullscreen: boolean }> = ({ isFull
   return null;
 };
 
+const PropertyMapZoomTracker: React.FC<{
+  onZoomChange: (zoom: number) => void;
+}> = ({ onZoomChange }) => {
+  const map = useMapEvents({
+    zoomend() {
+      onZoomChange(map.getZoom());
+    },
+  });
+  useEffect(() => {
+    onZoomChange(map.getZoom());
+  }, [map, onZoomChange]);
+  return null;
+};
+
 export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
   properties,
   height = '400px',
@@ -481,6 +495,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
       <MapContainer
         center={defaultCenter}
         zoom={zoom}
+        preferCanvas={true}
         scrollWheelZoom={true}
         style={{ height: '100%', width: '100%' }}
       >
@@ -943,6 +958,7 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
   const [showLabels, setShowLabels] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [flyTarget, setFlyTarget] = useState<FlyTarget | null>(null);
+  const [pickerZoom, setPickerZoom] = useState(17);
 
   const isDraggingMarkerRef = useRef(false);
   const hasDraggedRef = useRef(false);
@@ -1112,10 +1128,12 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
       <MapContainer
         center={initialCenter}
         zoom={17}
+        preferCanvas={true}
         scrollWheelZoom={true}
         style={{ height: '100%', width: '100%' }}
       >
         <MapFlyController target={flyTarget} />
+        <PropertyMapZoomTracker onZoomChange={setPickerZoom} />
         <MapSizeInvalidator isFullscreen={isFullscreen} />
         <BoundaryCenterUpdater
           center={center}
@@ -1131,7 +1149,7 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
           lastDragEndAtRef={lastDragEndAtRef}
         />
 
-        {/* Existing registered parcels displayed as amber/gold boundaries with survey labels */}
+        {/* Existing registered parcels displayed as amber/gold boundaries (permanent labels only when zoomed in >= 14) */}
         {nearbyParcels.map((parcel) =>
           parcel.boundary.length >= 3 ? (
             <Polygon
@@ -1146,13 +1164,22 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
                 dashArray: '6, 5',
               }}
             >
-              <Tooltip
-                permanent
-                direction="center"
-                className="geotrust-parcel-label"
-              >
-                <span>Survey {parcel.surveyNumber}</span>
-              </Tooltip>
+              {pickerZoom >= 14 ? (
+                <Tooltip
+                  key="perm"
+                  permanent
+                  direction="center"
+                  className="geotrust-parcel-label"
+                >
+                  <span>Survey {parcel.surveyNumber}</span>
+                </Tooltip>
+              ) : (
+                <Tooltip key="hover" sticky direction="top" opacity={0.9}>
+                  <span className="font-mono text-[11px] font-semibold">
+                    Survey {parcel.surveyNumber}
+                  </span>
+                </Tooltip>
+              )}
             </Polygon>
           ) : null
         )}
