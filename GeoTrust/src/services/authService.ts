@@ -2,7 +2,13 @@ import api from './api';
 import { ApiResponse, User } from '../types';
 
 export const authService = {
-  async register(data: { fullName: string; email: string; password: string; phone?: string }) {
+  async register(data: {
+    fullName: string;
+    email: string;
+    password: string;
+    phone?: string;
+    role?: 'USER' | 'VERIFICATION_OFFICER';
+  }) {
     const res = await api.post<ApiResponse<User>>('/auth/register', data);
     return res.data;
   },

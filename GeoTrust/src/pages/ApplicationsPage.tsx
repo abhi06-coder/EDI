@@ -6,6 +6,7 @@ import { documentService } from '../services/documentService';
 import { Application, Property, DocumentType, DocumentItem } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { DocumentViewerModal } from '../components/common/DocumentViewerModal';
 
 const STATUS_FILTERS = [
   { key: 'ALL', label: 'All' },
@@ -72,6 +73,7 @@ export const ApplicationsPage: React.FC = () => {
   const [isDragging, setIsDragging] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+  const [viewingDoc, setViewingDoc] = useState<DocumentItem | null>(null);
 
   useEffect(() => {
     fetchData();
@@ -629,21 +631,30 @@ export const ApplicationsPage: React.FC = () => {
                   </p>
                   <div className="flex flex-col gap-1">
                     {existingDocs.map((doc) => (
-                      <label
+                      <div
                         key={doc.id}
-                        className="flex items-center gap-2 text-xs text-light-on-surface dark:text-dark-on-surface cursor-pointer"
+                        className="flex items-center justify-between gap-2 text-xs text-light-on-surface dark:text-dark-on-surface"
                       >
-                        <input
-                          type="checkbox"
-                          checked={selectedExistingDocIds.includes(doc.id)}
-                          onChange={() => toggleExistingDoc(doc.id)}
-                          className="rounded border-light-outline-variant text-mint-emerald focus:ring-mint-emerald"
-                        />
-                        <span className="font-medium">{doc.fileName}</span>
-                        <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                          ({doc.documentType})
-                        </span>
-                      </label>
+                        <label className="flex items-center gap-2 cursor-pointer min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={selectedExistingDocIds.includes(doc.id)}
+                            onChange={() => toggleExistingDoc(doc.id)}
+                            className="rounded border-light-outline-variant text-mint-emerald focus:ring-mint-emerald"
+                          />
+                          <span className="font-medium truncate">{doc.fileName}</span>
+                          <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
+                            ({doc.documentType})
+                          </span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setViewingDoc(doc)}
+                          className="px-2.5 py-0.5 rounded-full border border-on-soft-indigo/30 font-label text-[11px] text-on-soft-indigo dark:text-soft-indigo hover:bg-soft-indigo/20 shrink-0"
+                        >
+                          View
+                        </button>
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -682,6 +693,13 @@ export const ApplicationsPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <DocumentViewerModal
+        documentId={viewingDoc?.id || null}
+        fileName={viewingDoc?.fileName}
+        mimeType={viewingDoc?.mimeType}
+        onClose={() => setViewingDoc(null)}
+      />
     </div>
   );
 };

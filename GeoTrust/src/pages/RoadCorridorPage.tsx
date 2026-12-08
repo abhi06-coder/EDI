@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { propertyService } from '../services/propertyService';
 import { roadService } from '../services/roadService';
 import {
@@ -59,6 +60,7 @@ function escapeCsvCell(value: unknown): string {
 
 export const RoadCorridorPage: React.FC = () => {
   const { user } = useAuth();
+  const { confirm } = useToast();
   const canEdit =
     user?.role === 'VERIFICATION_OFFICER' || user?.role === 'ADMIN';
 
@@ -295,9 +297,12 @@ export const RoadCorridorPage: React.FC = () => {
 
   const handleDeleteCorridor = async () => {
     if (!selectedRoadId) return;
-    const confirmed = window.confirm(
-      `Delete saved road project "${name}"? This removes the corridor proposal from the registry.`
-    );
+    const confirmed = await confirm({
+      title: 'Delete Road Alignment',
+      message: `Delete saved road project "${name}"? This removes the corridor proposal from the registry.`,
+      confirmLabel: 'Delete Road',
+      danger: true,
+    });
     if (!confirmed) return;
 
     setDeleting(true);

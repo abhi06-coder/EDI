@@ -54,7 +54,7 @@ export const DashboardPage: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-gutter-sm shrink-0">
           <Link
-            to="/properties/new"
+            to="/properties/add"
             className="inline-flex items-center justify-center gap-1.5 px-gutter-md py-2.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-lg shadow-sm transition-transform duration-state-change hover:-translate-y-0.5"
           >
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -159,7 +159,7 @@ export const DashboardPage: React.FC = () => {
               </span>
               <p>No properties mapped yet.</p>
               <Link
-                to="/properties/new"
+                to="/properties/add"
                 className="font-label text-label-lg text-deep-emerald dark:text-luminous-mint hover:underline"
               >
                 Register a new property with GPS coordinates

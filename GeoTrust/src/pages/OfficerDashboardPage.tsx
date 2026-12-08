@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useToast } from '../context/ToastContext';
 import { applicationService } from '../services/applicationService';
 import { propertyService } from '../services/propertyService';
 import { Application, Property } from '../types';
@@ -18,6 +19,7 @@ const QUEUE_FILTERS = [
 ];
 
 export const OfficerDashboardPage: React.FC = () => {
+  const { confirm } = useToast();
   const [applications, setApplications] = useState<Application[]>([]);
   const [deletionRequests, setDeletionRequests] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,9 +65,12 @@ export const OfficerDashboardPage: React.FC = () => {
     action: 'APPROVE' | 'REJECT'
   ) => {
     if (action === 'APPROVE') {
-      const confirmed = window.confirm(
-        `Approve deletion and permanently remove Survey ${prop.surveyNumber} (${prop.district})? This will also clear its GIS boundary and free the polygon area.`
-      );
+      const confirmed = await confirm({
+        title: 'Approve Parcel Deletion',
+        message: `Approve deletion and permanently remove Survey ${prop.surveyNumber} (${prop.district})? This will also clear its GIS boundary and free the polygon area.`,
+        confirmLabel: 'Approve & Delete Parcel',
+        danger: true,
+      });
       if (!confirmed) return;
     }
 

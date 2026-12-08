@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { propertyService } from '../services/propertyService';
 import { acquisitionService } from '../services/acquisitionService';
 import {
@@ -65,6 +66,7 @@ function escapeCsvCell(value: unknown): string {
 
 export const AcquisitionPage: React.FC = () => {
   const { user } = useAuth();
+  const { confirm } = useToast();
   const isAdmin = user?.role === 'ADMIN';
   const isOfficer = user?.role === 'VERIFICATION_OFFICER';
   const isCitizen = user?.role === 'USER';
@@ -444,13 +446,13 @@ export const AcquisitionPage: React.FC = () => {
 
   const handleDelete = async () => {
     if (!isAdmin || !selectedId) return;
-    if (
-      !window.confirm(
-        `Delete acquisition project "${projectName}"? This cannot be undone.`
-      )
-    ) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: 'Delete Government Acquisition',
+      message: `Delete acquisition project "${projectName}"? This cannot be undone.`,
+      confirmLabel: 'Delete Project',
+      danger: true,
+    });
+    if (!confirmed) return;
     setDeleting(true);
     try {
       const res = await acquisitionService.remove(selectedId);

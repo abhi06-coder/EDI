@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useToast } from '../context/ToastContext';
 import { applicationService } from '../services/applicationService';
 import { documentService } from '../services/documentService';
 import { propertyService } from '../services/propertyService';
-import { Application, VerificationDecision } from '../types';
+import { Application, DocumentItem, VerificationDecision } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { KycBadge } from '../components/common/KycBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { DocumentViewerModal } from '../components/common/DocumentViewerModal';
 import { PropertyMap } from '../components/map/PropertyMap';
 
 const DECISION_OPTIONS: {
@@ -76,13 +78,14 @@ const DECISION_OPTIONS: {
 export const ReviewApplicationPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { confirm } = useToast();
 
   const [app, setApp] = useState<Application | null>(null);
   const [loading, setLoading] = useState(true);
   const [decision, setDecision] = useState<VerificationDecision>('RECOMMEND_APPROVAL');
   const [remarks, setRemarks] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [openingDocId, setOpeningDocId] = useState<string | null>(null);
+  const [viewingDoc, setViewingDoc] = useState<DocumentItem | null>(null);
   const [reviewingDocId, setReviewingDocId] = useState<string | null>(null);
   const [resolvingDeletion, setResolvingDeletion] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,7 +114,7 @@ export const ReviewApplicationPage: React.FC = () => {
     try {
       const res = await applicationService.submitReview(id, { decision, remarks });
       if (res.success) {
-        navigate('/officer/dashboard');
+        navigate('/officer');
       } else {
         setError(res.message || 'Review submission failed');
       }
@@ -125,9 +128,12 @@ export const ReviewApplicationPage: React.FC = () => {
   const handleResolveDeletionFromReview = async (action: 'APPROVE' | 'REJECT') => {
     if (!app?.property) return;
     if (action === 'APPROVE') {
-      const ok = window.confirm(
-        `Approve deletion of Survey ${app.property.surveyNumber}? This permanently deletes the parcel and its verification applications.`
-      );
+      const ok = await confirm({
+        title: 'Approve Parcel Deletion',
+        message: `Approve deletion of Survey ${app.property.surveyNumber}? This permanently deletes the parcel and its verification applications.`,
+        confirmLabel: 'Approve & Delete Parcel',
+        danger: true,
+      });
       if (!ok) return;
     }
 
@@ -141,7 +147,7 @@ export const ReviewApplicationPage: React.FC = () => {
       );
       if (res.success) {
         if (action === 'APPROVE') {
-          navigate('/officer/dashboard');
+          navigate('/officer');
         } else {
           await fetchApplication(app.id);
         }
@@ -200,7 +206,7 @@ export const ReviewApplicationPage: React.FC = () => {
       <header className="rounded-xl bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline shadow-[0_8px_24px_-8px_rgba(15,41,46,0.08)] dark:shadow-none px-gutter-lg py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md lg:sticky lg:top-6 z-30">
         <div className="flex flex-wrap items-center gap-gutter-md">
           <Link
-            to="/officer/dashboard"
+            to="/officer"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-deep-emerald dark:hover:text-luminous-mint transition-colors"
           >
             <span className="material-symbols-outlined text-body-md" aria-hidden="true">
@@ -395,37 +401,13 @@ export const ReviewApplicationPage: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        disabled={openingDocId === doc.id}
-                        onClick={async () => {
-                          setOpeningDocId(doc.id);
-                          try {
-                            await documentService.openDocument(doc.id);
-                          } catch (err: any) {
-                            console.error('Failed to open document:', err);
-                            alert(
-                              err?.message ||
-                                err?.response?.data?.message ||
-                                'Unable to open document file'
-                            );
-                          } finally {
-                            setOpeningDocId(null);
-                          }
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-mint-emerald transition-colors disabled:opacity-60 shrink-0"
+                        onClick={() => setViewingDoc(doc)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-mint-emerald transition-colors shrink-0"
                       >
-                        {openingDocId === doc.id ? (
-                          <>
-                            <span className="w-3 h-3 border-2 border-mint-emerald border-t-transparent rounded-full animate-spin" />
-                            <span>Opening...</span>
-                          </>
-                        ) : (
-                          <>
-                            <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
-                              visibility
-                            </span>
-                            <span>View File</span>
-                          </>
-                        )}
+                        <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
+                          visibility
+                        </span>
+                        <span>View File</span>
                       </button>
 
                       <button
@@ -547,6 +529,13 @@ export const ReviewApplicationPage: React.FC = () => {
           </form>
         </section>
       </div>
+
+      <DocumentViewerModal
+        documentId={viewingDoc?.id || null}
+        fileName={viewingDoc?.fileName}
+        mimeType={viewingDoc?.mimeType}
+        onClose={() => setViewingDoc(null)}
+      />
     </div>
   );
 };

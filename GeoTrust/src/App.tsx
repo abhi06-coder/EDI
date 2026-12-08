@@ -1,38 +1,92 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { ToastProvider } from './context/ToastContext';
 import { Layout } from './components/layout/Layout';
-import { HomePage } from './pages/HomePage';
-import { LoginPage } from './pages/LoginPage';
-import { RegisterPage } from './pages/RegisterPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { PropertiesPage } from './pages/PropertiesPage';
-import { AddPropertyPage } from './pages/AddPropertyPage';
-import { ApplicationsPage } from './pages/ApplicationsPage';
-import { TrackApplicationPage } from './pages/TrackApplicationPage';
-import { OfficerDashboardPage } from './pages/OfficerDashboardPage';
-import { ReviewApplicationPage } from './pages/ReviewApplicationPage';
-import { AdminDashboardPage } from './pages/AdminDashboardPage';
-import { AdminUsersPage } from './pages/AdminUsersPage';
-import { RoadCorridorPage } from './pages/RoadCorridorPage';
-import { AcquisitionPage } from './pages/AcquisitionPage';
-import { TransfersPage } from './pages/TransfersPage';
-import { ProfilePage } from './pages/ProfilePage';
 import { LoadingSpinner } from './components/common/LoadingSpinner';
 import { GeoTrustChatbot } from './components/ai/GeoTrustChatbot';
 
-// Route guard for authenticated users
-const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: string[] }> = ({
-  children,
-  roles,
-}) => {
+const HomePage = lazy(() =>
+  import('./pages/HomePage').then((m) => ({ default: m.HomePage }))
+);
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
+);
+const RegisterPage = lazy(() =>
+  import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage }))
+);
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const PropertiesPage = lazy(() =>
+  import('./pages/PropertiesPage').then((m) => ({ default: m.PropertiesPage }))
+);
+const AddPropertyPage = lazy(() =>
+  import('./pages/AddPropertyPage').then((m) => ({ default: m.AddPropertyPage }))
+);
+const ApplicationsPage = lazy(() =>
+  import('./pages/ApplicationsPage').then((m) => ({
+    default: m.ApplicationsPage,
+  }))
+);
+const TrackApplicationPage = lazy(() =>
+  import('./pages/TrackApplicationPage').then((m) => ({
+    default: m.TrackApplicationPage,
+  }))
+);
+const OfficerDashboardPage = lazy(() =>
+  import('./pages/OfficerDashboardPage').then((m) => ({
+    default: m.OfficerDashboardPage,
+  }))
+);
+const ReviewApplicationPage = lazy(() =>
+  import('./pages/ReviewApplicationPage').then((m) => ({
+    default: m.ReviewApplicationPage,
+  }))
+);
+const AdminDashboardPage = lazy(() =>
+  import('./pages/AdminDashboardPage').then((m) => ({
+    default: m.AdminDashboardPage,
+  }))
+);
+const AdminUsersPage = lazy(() =>
+  import('./pages/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage }))
+);
+const RoadCorridorPage = lazy(() =>
+  import('./pages/RoadCorridorPage').then((m) => ({
+    default: m.RoadCorridorPage,
+  }))
+);
+const AcquisitionPage = lazy(() =>
+  import('./pages/AcquisitionPage').then((m) => ({
+    default: m.AcquisitionPage,
+  }))
+);
+const TransfersPage = lazy(() =>
+  import('./pages/TransfersPage').then((m) => ({ default: m.TransfersPage }))
+);
+const ProfilePage = lazy(() =>
+  import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage }))
+);
+
+function getHomePathForRole(role?: string): string {
+  if (role === 'ADMIN') return '/admin';
+  if (role === 'VERIFICATION_OFFICER') return '/officer';
+  return '/dashboard';
+}
+
+// Route guard for authenticated users with strict role-based isolation
+const ProtectedRoute: React.FC<{
+  children: React.ReactNode;
+  roles?: string[];
+}> = ({ children, roles }) => {
   const { user, isAuthenticated, loading } = useAuth();
 
   if (loading) return <LoadingSpinner message="Checking authentication..." />;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (roles && user && !roles.includes(user.role)) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={getHomePathForRole(user.role)} replace />;
   }
 
   return <>{children}</>;
@@ -41,140 +95,154 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: string[] }> 
 export const App: React.FC = () => {
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <Layout>
-            <Routes>
-              {/* Public */}
-              <Route path="/" element={<HomePage />} />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
+      <ToastProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Layout>
+              <Suspense fallback={<LoadingSpinner message="Loading workspace..." />}>
+                <Routes>
+                  {/* Public */}
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/register" element={<RegisterPage />} />
 
-              {/* Authenticated User */}
-              <Route
-                path="/dashboard"
-                element={
-                  <ProtectedRoute>
-                    <DashboardPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/properties"
-                element={
-                  <ProtectedRoute roles={['USER', 'ADMIN']}>
-                    <PropertiesPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/properties/new"
-                element={
-                  <ProtectedRoute roles={['USER', 'ADMIN']}>
-                    <AddPropertyPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/applications"
-                element={
-                  <ProtectedRoute roles={['USER', 'ADMIN']}>
-                    <ApplicationsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/applications/:id/track"
-                element={
-                  <ProtectedRoute>
-                    <TrackApplicationPage />
-                  </ProtectedRoute>
-                }
-              />
+                  {/* Citizen Workspace Routes (Strictly USER only — Admin/Officer auto-redirected) */}
+                  <Route
+                    path="/dashboard"
+                    element={
+                      <ProtectedRoute roles={['USER']}>
+                        <DashboardPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/properties"
+                    element={
+                      <ProtectedRoute roles={['USER']}>
+                        <PropertiesPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/properties/add"
+                    element={
+                      <ProtectedRoute roles={['USER']}>
+                        <AddPropertyPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/properties/new"
+                    element={
+                      <ProtectedRoute roles={['USER']}>
+                        <AddPropertyPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/applications"
+                    element={
+                      <ProtectedRoute roles={['USER']}>
+                        <ApplicationsPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/applications/:id/track"
+                    element={
+                      <ProtectedRoute>
+                        <TrackApplicationPage />
+                      </ProtectedRoute>
+                    }
+                  />
 
-              {/* Officer Portal */}
-              <Route
-                path="/officer/dashboard"
-                element={
-                  <ProtectedRoute roles={['VERIFICATION_OFFICER', 'ADMIN']}>
-                    <OfficerDashboardPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/officer/applications/:id/review"
-                element={
-                  <ProtectedRoute roles={['VERIFICATION_OFFICER', 'ADMIN']}>
-                    <ReviewApplicationPage />
-                  </ProtectedRoute>
-                }
-              />
+                  {/* Officer Portal */}
+                  <Route
+                    path="/officer"
+                    element={
+                      <ProtectedRoute roles={['VERIFICATION_OFFICER', 'ADMIN']}>
+                        <OfficerDashboardPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/officer/dashboard"
+                    element={<Navigate to="/officer" replace />}
+                  />
+                  <Route
+                    path="/officer/applications/:id/review"
+                    element={
+                      <ProtectedRoute roles={['VERIFICATION_OFFICER', 'ADMIN']}>
+                        <ReviewApplicationPage />
+                      </ProtectedRoute>
+                    }
+                  />
 
-              {/* Road Alignment & RoW Corridor Analysis (legacy route preserved) */}
-              <Route
-                path="/roads"
-                element={
-                  <ProtectedRoute roles={['USER', 'VERIFICATION_OFFICER', 'ADMIN']}>
-                    <RoadCorridorPage />
-                  </ProtectedRoute>
-                }
-              />
+                  {/* Shared Governance & Identity Portals */}
+                  <Route
+                    path="/roads"
+                    element={
+                      <ProtectedRoute roles={['USER', 'VERIFICATION_OFFICER', 'ADMIN']}>
+                        <RoadCorridorPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/acquisitions"
+                    element={
+                      <ProtectedRoute roles={['USER', 'VERIFICATION_OFFICER', 'ADMIN']}>
+                        <AcquisitionPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/transfers"
+                    element={
+                      <ProtectedRoute roles={['USER', 'VERIFICATION_OFFICER', 'ADMIN']}>
+                        <TransfersPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/profile"
+                    element={
+                      <ProtectedRoute>
+                        <ProfilePage />
+                      </ProtectedRoute>
+                    }
+                  />
 
-              {/* Universal Government Land Acquisition & Compensation */}
-              <Route
-                path="/acquisitions"
-                element={
-                  <ProtectedRoute roles={['USER', 'VERIFICATION_OFFICER', 'ADMIN']}>
-                    <AcquisitionPage />
-                  </ProtectedRoute>
-                }
-              />
+                  {/* Admin Portal */}
+                  <Route
+                    path="/admin"
+                    element={
+                      <ProtectedRoute roles={['ADMIN']}>
+                        <AdminDashboardPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/admin/dashboard"
+                    element={<Navigate to="/admin" replace />}
+                  />
+                  <Route
+                    path="/admin/users"
+                    element={
+                      <ProtectedRoute roles={['ADMIN']}>
+                        <AdminUsersPage />
+                      </ProtectedRoute>
+                    }
+                  />
 
-              {/* Ownership Transfer & Spatial Partitioning */}
-              <Route
-                path="/transfers"
-                element={
-                  <ProtectedRoute roles={['USER', 'VERIFICATION_OFFICER', 'ADMIN']}>
-                    <TransfersPage />
-                  </ProtectedRoute>
-                }
-              />
-
-              {/* Profile & DigiLocker e-KYC */}
-              <Route
-                path="/profile"
-                element={
-                  <ProtectedRoute>
-                    <ProfilePage />
-                  </ProtectedRoute>
-                }
-              />
-
-              {/* Admin Portal */}
-              <Route
-                path="/admin/dashboard"
-                element={
-                  <ProtectedRoute roles={['ADMIN']}>
-                    <AdminDashboardPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/admin/users"
-                element={
-                  <ProtectedRoute roles={['ADMIN']}>
-                    <AdminUsersPage />
-                  </ProtectedRoute>
-                }
-              />
-
-              {/* Fallback */}
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </Layout>
-          <GeoTrustChatbot />
-        </BrowserRouter>
-      </AuthProvider>
+                  {/* Fallback */}
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </Suspense>
+            </Layout>
+            <GeoTrustChatbot />
+          </BrowserRouter>
+        </AuthProvider>
+      </ToastProvider>
     </ThemeProvider>
   );
 };

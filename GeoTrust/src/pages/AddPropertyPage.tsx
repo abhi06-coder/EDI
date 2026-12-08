@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useToast } from '../context/ToastContext';
 import { propertyService } from '../services/propertyService';
 import { BoundaryPickerMap } from '../components/map/PropertyMap';
 import { BoundaryOverlapConflict, NearbyBoundary } from '../types';
@@ -18,6 +19,7 @@ import {
 
 export const AddPropertyPage: React.FC = () => {
   const navigate = useNavigate();
+  const { showToast } = useToast();
 
   const [formData, setFormData] = useState({
     surveyNumber: '',
@@ -251,7 +253,7 @@ export const AddPropertyPage: React.FC = () => {
 
   const handleUseCurrentLocation = () => {
     if (!navigator.geolocation) {
-      alert('Geolocation is not supported by your browser');
+      showToast('Geolocation is not supported by your browser.', 'error');
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -263,7 +265,7 @@ export const AddPropertyPage: React.FC = () => {
         }));
       },
       (err) => {
-        alert('Could not retrieve GPS coordinates: ' + err.message);
+        showToast('Could not retrieve GPS coordinates: ' + err.message, 'error');
       }
     );
   };

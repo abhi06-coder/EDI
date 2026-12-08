@@ -17,9 +17,9 @@ export const Navbar: React.FC = () => {
 
   const dashboardPath =
     user?.role === 'VERIFICATION_OFFICER'
-      ? '/officer/dashboard'
+      ? '/officer'
       : user?.role === 'ADMIN'
-      ? '/admin/dashboard'
+      ? '/admin'
       : '/dashboard';
 
   return (

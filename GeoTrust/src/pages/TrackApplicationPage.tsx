@@ -3,9 +3,11 @@ import { useParams, Link } from 'react-router-dom';
 import { applicationService } from '../services/applicationService';
 import { documentService } from '../services/documentService';
 import { useAuth } from '../context/AuthContext';
-import { Application, DocumentType } from '../types';
+import { Application, DocumentItem, DocumentType } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { DocumentViewerModal } from '../components/common/DocumentViewerModal';
+import { VerificationCertificateModal } from '../components/common/VerificationCertificateModal';
 
 export const TrackApplicationPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -19,7 +21,8 @@ export const TrackApplicationPage: React.FC = () => {
   } | null>(null);
   const [details, setDetails] = useState<Application | null>(null);
   const [loading, setLoading] = useState(true);
-  const [openingDocId, setOpeningDocId] = useState<string | null>(null);
+  const [viewingDoc, setViewingDoc] = useState<DocumentItem | null>(null);
+  const [showCertificate, setShowCertificate] = useState(false);
 
   // Resubmission form state
   const [remarks, setRemarks] = useState('');
@@ -91,16 +94,8 @@ export const TrackApplicationPage: React.FC = () => {
     }
   };
 
-  const handleOpenDoc = async (docId: string) => {
-    setOpeningDocId(docId);
-    try {
-      await documentService.openDocument(docId);
-    } catch (err: any) {
-      console.error('Failed to open document:', err);
-      alert(err?.message || err?.response?.data?.message || 'Unable to open document file');
-    } finally {
-      setOpeningDocId(null);
-    }
+  const handleOpenDoc = (doc: DocumentItem) => {
+    setViewingDoc(doc);
   };
 
   if (loading) return <LoadingSpinner message="Loading application lifecycle..." />;
@@ -188,7 +183,21 @@ export const TrackApplicationPage: React.FC = () => {
             )}
           </div>
 
-          <StatusBadge status={data.currentStatus} className="self-start sm:self-auto" />
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {data.currentStatus === 'APPROVED' && details?.property && (
+              <button
+                type="button"
+                onClick={() => setShowCertificate(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-sm font-semibold shadow-sm hover:opacity-95 transition"
+              >
+                <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                  workspace_premium
+                </span>
+                <span>Download Verification Certificate</span>
+              </button>
+            )}
+            <StatusBadge status={data.currentStatus} />
+          </div>
         </div>
       </section>
 
@@ -411,15 +420,14 @@ export const TrackApplicationPage: React.FC = () => {
 
                     <button
                       type="button"
-                      disabled={openingDocId === doc.id}
-                      onClick={() => handleOpenDoc(doc.id)}
+                      onClick={() => handleOpenDoc(doc)}
                       aria-label={`View ${doc.fileName}`}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-mint-emerald transition-colors disabled:opacity-50 shrink-0"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-mint-emerald transition-colors shrink-0"
                     >
                       <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
                         visibility
                       </span>
-                      <span>{openingDocId === doc.id ? 'Opening...' : 'View'}</span>
+                      <span>View</span>
                     </button>
                   </div>
                 ))}
@@ -468,6 +476,48 @@ export const TrackApplicationPage: React.FC = () => {
           </section>
         </div>
       </div>
+
+      <DocumentViewerModal
+        documentId={viewingDoc?.id || null}
+        fileName={viewingDoc?.fileName}
+        mimeType={viewingDoc?.mimeType}
+        onClose={() => setViewingDoc(null)}
+      />
+
+      {details?.property && (
+        <VerificationCertificateModal
+          isOpen={showCertificate}
+          onClose={() => setShowCertificate(false)}
+          applicationNumber={data.applicationNumber}
+          surveyNumber={details.property.surveyNumber}
+          propertyType={details.property.propertyType}
+          ownerName={details.applicant?.fullName || user?.fullName || 'Verified Owner'}
+          ownerKycVerified={details.applicant?.isKycVerified ?? user?.isKycVerified}
+          area={details.property.area}
+          areaUnit={details.property.areaUnit}
+          village={details.property.village}
+          taluka={details.property.taluka}
+          district={details.property.district}
+          state={details.property.state}
+          boundary={details.property.boundary}
+          latitude={details.property.latitude}
+          longitude={details.property.longitude}
+          approvedAt={
+            data.history.find((h) => h.status === 'APPROVED')?.date ||
+            details.updatedAt
+          }
+          officerName={
+            details.assignedOfficer?.fullName ||
+            details.verificationRecords?.[details.verificationRecords.length - 1]
+              ?.officer?.fullName
+          }
+          officerRemarks={
+            details.verificationRecords?.[details.verificationRecords.length - 1]
+              ?.remarks ||
+            data.history.find((h) => h.status === 'APPROVED')?.remarks
+          }
+        />
+      )}
     </div>
   );
 };

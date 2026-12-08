@@ -9,32 +9,24 @@ const ROLE_TABS: {
   role: Role;
   label: string;
   description: string;
-  demoEmail: string;
-  badgeClass: string;
 }[] = [
   {
     role: 'USER',
     label: 'Citizen',
-    description: 'Manage your land parcels and track verification requests',
-    demoEmail: 'citizen@geotrust.gov',
-    badgeClass:
-      'bg-soft-sage text-on-soft-sage border-mint-emerald/25 dark:bg-dark-surface dark:text-luminous-mint dark:border-luminous-mint/30',
+    description:
+      'Manage your land parcels, track verification requests, and initiate transfers',
   },
   {
     role: 'VERIFICATION_OFFICER',
     label: 'Officer',
-    description: 'Inspect assigned applications and record verification verdicts',
-    demoEmail: 'officer@geotrust.gov',
-    badgeClass:
-      'bg-soft-sky text-on-soft-sky border-on-soft-sky/20 dark:bg-dark-surface dark:text-soft-sky dark:border-soft-sky/30',
+    description:
+      'Inspect assigned applications, verify acquisitions, and record verdicts',
   },
   {
     role: 'ADMIN',
     label: 'Admin',
-    description: 'Manage users, roles, system reports, and security audit logs',
-    demoEmail: 'admin@geotrust.gov',
-    badgeClass:
-      'bg-warm-sand text-on-warm-sand border-warm-gold/30 dark:bg-dark-surface dark:text-warm-gold dark:border-warm-gold/30',
+    description:
+      'Manage users, roles, government land acquisitions, and audit logs',
   },
 ];
 
@@ -59,13 +51,6 @@ export const LoginPage: React.FC = () => {
     setError(null);
   };
 
-  const handleDemoFill = (tab: (typeof ROLE_TABS)[number]) => {
-    setSelectedRole(tab.role);
-    setEmail(tab.demoEmail);
-    setPassword('Password@123');
-    setError(null);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -76,9 +61,9 @@ export const LoginPage: React.FC = () => {
       if (res.success && res.data) {
         login(res.data.accessToken, res.data.user);
         if (res.data.user.role === 'VERIFICATION_OFFICER') {
-          navigate('/officer/dashboard');
+          navigate('/officer');
         } else if (res.data.user.role === 'ADMIN') {
-          navigate('/admin/dashboard');
+          navigate('/admin');
         } else {
           navigate('/dashboard');
         }
@@ -138,7 +123,7 @@ export const LoginPage: React.FC = () => {
             <div className="flex items-center justify-between gap-gutter-sm mb-gutter-md">
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-luminous-mint/15 border border-luminous-mint/35 font-mono text-mono-sm text-luminous-mint tabular-nums">
                 <span className="w-2 h-2 rounded-full bg-luminous-mint animate-pulse" aria-hidden="true" />
-                <span>✓ VERIFIED WORKFLOW • GT-2026-73921</span>
+                <span>SPATIAL GOVERNANCE PORTAL</span>
               </span>
             </div>
 
@@ -148,7 +133,7 @@ export const LoginPage: React.FC = () => {
                 viewBox="0 0 400 200"
                 fill="none"
                 preserveAspectRatio="xMidYMid slice"
-                aria-label="Pune spatial parcel Survey No. 142/A-2"
+                aria-label="Spatial GIS parcel verification illustration"
               >
                 <g stroke="#1B3439" strokeWidth="1">
                   <line x1="0" y1="40" x2="400" y2="40" />
@@ -191,7 +176,7 @@ export const LoginPage: React.FC = () => {
                   location_on
                 </span>
                 <span className="font-mono text-mono-sm text-on-forest-slate tabular-nums">
-                  18.5204° N, 73.8567° E
+                  WGS84 Satellite GIS
                 </span>
               </div>
             </div>
@@ -199,17 +184,17 @@ export const LoginPage: React.FC = () => {
             <div className="flex items-center justify-between gap-gutter-sm px-1">
               <div>
                 <p className="font-mono text-mono-sm text-on-forest-slate tabular-nums">
-                  Survey No. 142/A-2
+                  DigiLocker e-KYC Ready
                 </p>
                 <p className="font-body text-body-sm text-dark-on-surface-variant">
-                  Pune Municipal Division
+                  RFCTLARR &amp; Mutation Registry
                 </p>
               </div>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-on-forest-slate/10 font-label text-label-sm text-luminous-mint">
                 <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
                   verified
                 </span>
-                <span>Active</span>
+                <span>Secure</span>
               </span>
             </div>
           </div>
@@ -308,7 +293,7 @@ export const LoginPage: React.FC = () => {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder={activeTab.demoEmail}
+                placeholder="name@example.com"
                 className="w-full px-gutter-md py-3 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-mint-emerald focus:border-mint-emerald transition"
               />
             </div>
@@ -345,31 +330,14 @@ export const LoginPage: React.FC = () => {
               disabled={loading}
               className="mt-gutter-xs w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-3.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-lg shadow-sm transition-transform duration-state-change ease-state-change hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint-emerald disabled:opacity-50"
             >
-              <span>{loading ? 'Authenticating...' : `Sign In as ${activeTab.label}`}</span>
+              <span>
+                {loading ? 'Authenticating...' : `Sign In as ${activeTab.label}`}
+              </span>
               <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                 arrow_forward
               </span>
             </button>
           </form>
-
-          {/* Quick-Fill Seeded Test Credentials */}
-          <div className="flex flex-col gap-gutter-sm pt-gutter-md border-t border-light-outline dark:border-dark-outline">
-            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
-              Quick-fill seeded test credentials
-            </p>
-            <div className="grid grid-cols-3 gap-gutter-sm">
-              {ROLE_TABS.map((tab) => (
-                <button
-                  key={tab.role}
-                  type="button"
-                  onClick={() => handleDemoFill(tab)}
-                  className={`inline-flex items-center justify-center px-gutter-sm py-2 rounded-full border font-label text-label-sm transition-transform duration-state-change hover:-translate-y-0.5 ${tab.badgeClass}`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
 
           <p className="text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Don&apos;t have an account?
@@ -377,7 +345,7 @@ export const LoginPage: React.FC = () => {
               to="/register"
               className="font-label text-label-sm text-deep-emerald dark:text-luminous-mint hover:underline ml-1"
             >
-              Register as Citizen
+              Create Account
             </Link>
           </p>
         </div>

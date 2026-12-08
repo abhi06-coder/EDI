@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import api from '../services/api';
+import { useToast } from '../context/ToastContext';
 import { User, Role } from '../types';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 
@@ -11,6 +12,7 @@ const ROLE_FILTERS: { key: 'ALL' | Role; label: string }[] = [
 ];
 
 export const AdminUsersPage: React.FC = () => {
+  const { showToast } = useToast();
   const [users, setUsers] = useState<User[]>([]);
   const [pendingRoles, setPendingRoles] = useState<Record<string, Role>>({});
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -51,7 +53,7 @@ export const AdminUsersPage: React.FC = () => {
       );
       setRoleToast(`${fullName} updated to ${newRole}`);
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to update user role');
+      showToast(err.response?.data?.message || 'Failed to update user role', 'error');
     } finally {
       setUpdatingId(null);
     }

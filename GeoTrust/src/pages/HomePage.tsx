@@ -32,9 +32,9 @@ export const HomePage: React.FC = () => {
 
   const dashboardPath =
     user?.role === 'VERIFICATION_OFFICER'
-      ? '/officer/dashboard'
+      ? '/officer'
       : user?.role === 'ADMIN'
-      ? '/admin/dashboard'
+      ? '/admin'
       : '/dashboard';
 
   const currentStep = WORKFLOW_STEPS[activeStep];

@@ -12,9 +12,20 @@ export const register = async (req: Request, res: Response) => {
     return sendError(res, 'Validation failed', 400, errors.array());
   }
 
-  const { fullName, email, password, phone } = req.body;
+  const { fullName, email, password, phone, role } = req.body;
 
   try {
+    if (role === 'ADMIN') {
+      return sendError(
+        res,
+        'Administrator accounts cannot be self-registered.',
+        403
+      );
+    }
+
+    const assignedRole =
+      role === 'VERIFICATION_OFFICER' ? 'VERIFICATION_OFFICER' : 'USER';
+
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
       return sendError(res, 'Email already registered', 409);
@@ -24,7 +35,7 @@ export const register = async (req: Request, res: Response) => {
     const passwordHash = await bcrypt.hash(password, 12);
 
     const user = await prisma.user.create({
-      data: { fullName, email, passwordHash, phone, role: 'USER' },
+      data: { fullName, email, passwordHash, phone, role: assignedRole },
       select: { id: true, fullName: true, email: true, role: true },
     });
 

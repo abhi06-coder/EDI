@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from '../services/api';
+import { useToast } from '../context/ToastContext';
 import { applicationService } from '../services/applicationService';
 import { Application, User } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -33,6 +34,7 @@ const STATUS_PILL_STYLES: Record<string, { pill: string; dot: string }> = {
 };
 
 export const AdminDashboardPage: React.FC = () => {
+  const { showToast } = useToast();
   const [reports, setReports] = useState<{
     totalUsers: number;
     totalProperties: number;
@@ -84,7 +86,7 @@ export const AdminDashboardPage: React.FC = () => {
   const handleAssign = async (applicationId: string, applicationNumber: string) => {
     const officerId = selectedOfficers[applicationId];
     if (!officerId) {
-      alert('Please select a verification officer first.');
+      showToast('Please select a verification officer first.', 'warning');
       return;
     }
 
@@ -100,8 +102,9 @@ export const AdminDashboardPage: React.FC = () => {
         )
       );
       setAssignToast(`${applicationNumber} officer assignment updated`);
+      showToast(`${applicationNumber} assigned successfully.`, 'success');
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to assign application');
+      showToast(err.response?.data?.message || 'Failed to assign application', 'error');
     } finally {
       setAssigningId(null);
     }

@@ -1,15 +1,24 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { propertyService } from '../services/propertyService';
-import { Property } from '../types';
+import { DocumentItem, Property } from '../types';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { KycBadge } from '../components/common/KycBadge';
+import { DocumentViewerModal } from '../components/common/DocumentViewerModal';
+import { VerificationCertificateModal } from '../components/common/VerificationCertificateModal';
 import { PropertyMap } from '../components/map/PropertyMap';
 
 export const PropertiesPage: React.FC = () => {
+  const { user } = useAuth();
   const [properties, setProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
+  const [certificateProp, setCertificateProp] = useState<Property | null>(null);
+  const [docsModalProp, setDocsModalProp] = useState<Property | null>(null);
+  const [propDocs, setPropDocs] = useState<DocumentItem[]>([]);
+  const [loadingDocs, setLoadingDocs] = useState(false);
+  const [viewingDoc, setViewingDoc] = useState<DocumentItem | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
   const [deletionModalProp, setDeletionModalProp] = useState<Property | null>(null);
@@ -35,6 +44,22 @@ export const PropertiesPage: React.FC = () => {
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const openDocsModal = async (prop: Property) => {
+    setDocsModalProp(prop);
+    setPropDocs([]);
+    setLoadingDocs(true);
+    try {
+      const res = await propertyService.getPropertyById(prop.id);
+      if (res.success && res.data?.documents) {
+        setPropDocs(res.data.documents);
+      }
+    } catch {
+      setPropDocs([]);
+    } finally {
+      setLoadingDocs(false);
     }
   };
 
@@ -141,7 +166,7 @@ export const PropertiesPage: React.FC = () => {
           </div>
 
           <Link
-            to="/properties/new"
+            to="/properties/add"
             className="inline-flex items-center justify-center gap-1.5 px-gutter-md py-2.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-lg shadow-sm transition-transform duration-state-change hover:-translate-y-0.5 shrink-0"
           >
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -236,7 +261,7 @@ export const PropertiesPage: React.FC = () => {
             </p>
             {properties.length === 0 && (
               <Link
-                to="/properties/new"
+                to="/properties/add"
                 className="mt-1 font-label text-label-lg text-deep-emerald dark:text-luminous-mint hover:underline"
               >
                 Click here to register your first parcel
@@ -355,12 +380,36 @@ export const PropertiesPage: React.FC = () => {
                       </td>
                       <td className="py-4 px-gutter-md">
                         <div className="flex items-center justify-end gap-2">
-                          <Link
-                            to={`/applications?propertyId=${prop.id}`}
-                            className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-sm transition-transform duration-state-change hover:-translate-y-0.5"
+                          {prop.applications?.some((a) => a.status === 'APPROVED') ? (
+                            <button
+                              type="button"
+                              onClick={() => setCertificateProp(prop)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-soft-sage dark:bg-luminous-mint/15 border border-mint-emerald/40 text-on-soft-sage dark:text-luminous-mint font-label text-label-sm hover:opacity-90 whitespace-nowrap"
+                            >
+                              <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
+                                workspace_premium
+                              </span>
+                              <span>Certificate</span>
+                            </button>
+                          ) : (
+                            <Link
+                              to={`/applications?propertyId=${prop.id}`}
+                              className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-label-sm transition-transform duration-state-change hover:-translate-y-0.5"
+                            >
+                              Verify
+                            </Link>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => openDocsModal(prop)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-mint-emerald transition-colors whitespace-nowrap"
                           >
-                            Verify
-                          </Link>
+                            <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
+                              folder_open
+                            </span>
+                            <span>Docs</span>
+                          </button>
 
                           <button
                             type="button"
@@ -482,6 +531,109 @@ export const PropertiesPage: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {docsModalProp && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-forest-slate/65 backdrop-blur-sm"
+          onClick={() => setDocsModalProp(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-2xl p-gutter-lg flex flex-col gap-gutter-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <header className="flex items-start justify-between gap-2 pb-2 border-b border-light-outline dark:border-dark-outline">
+              <div>
+                <h3 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
+                  Parcel Documents
+                </h3>
+                <p className="font-mono text-xs text-deep-emerald dark:text-luminous-mint">
+                  Survey No. {docsModalProp.surveyNumber} • {docsModalProp.district}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDocsModalProp(null)}
+                className="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface"
+              >
+                &times;
+              </button>
+            </header>
+
+            {loadingDocs ? (
+              <p className="py-6 text-center text-xs text-light-on-surface-variant">
+                Loading parcel documents...
+              </p>
+            ) : propDocs.length === 0 ? (
+              <p className="py-6 text-center text-xs text-light-on-surface-variant">
+                No documents uploaded for this parcel yet.
+              </p>
+            ) : (
+              <div className="flex flex-col gap-2 max-h-80 overflow-y-auto">
+                {propDocs.map((doc) => (
+                  <div
+                    key={doc.id}
+                    className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-3 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs truncate">{doc.fileName}</p>
+                      <span className="text-[11px] text-light-on-surface-variant">
+                        {doc.documentType} • {doc.reviewStatus}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setViewingDoc(doc)}
+                      className="px-3 py-1.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-xs font-semibold shrink-0"
+                    >
+                      View
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <DocumentViewerModal
+        documentId={viewingDoc?.id || null}
+        fileName={viewingDoc?.fileName}
+        mimeType={viewingDoc?.mimeType}
+        onClose={() => setViewingDoc(null)}
+      />
+
+      {certificateProp && (
+        <VerificationCertificateModal
+          isOpen={Boolean(certificateProp)}
+          onClose={() => setCertificateProp(null)}
+          applicationNumber={
+            certificateProp.applications?.find((a) => a.status === 'APPROVED')
+              ?.applicationNumber || `GT-CERT-${certificateProp.surveyNumber}`
+          }
+          surveyNumber={certificateProp.surveyNumber}
+          propertyType={certificateProp.propertyType}
+          ownerName={
+            certificateProp.owner?.fullName ||
+            user?.fullName ||
+            'Verified Landowner'
+          }
+          ownerKycVerified={
+            certificateProp.owner?.isKycVerified ?? user?.isKycVerified
+          }
+          area={certificateProp.area}
+          areaUnit={certificateProp.areaUnit}
+          village={certificateProp.village}
+          taluka={certificateProp.taluka}
+          district={certificateProp.district}
+          state={certificateProp.state}
+          boundary={certificateProp.boundary}
+          latitude={certificateProp.latitude}
+          longitude={certificateProp.longitude}
+          approvedAt={certificateProp.updatedAt}
+        />
       )}
     </div>
   );

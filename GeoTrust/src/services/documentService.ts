@@ -23,29 +23,20 @@ export const documentService = {
     return res.data;
   },
 
-  async openDocument(id: string) {
+  async fetchDocumentBlob(id: string): Promise<{ blob: Blob; contentType: string }> {
     try {
-      const res = await api.get(`/documents/${id}/file`, { responseType: 'blob' });
+      const res = await api.get(`/documents/${id}/view`, {
+        responseType: 'blob',
+      });
       const contentType =
-        res.headers['content-type'] || res.data?.type || 'application/octet-stream';
+        res.headers['content-type'] ||
+        res.data?.type ||
+        'application/pdf';
       const blob = new Blob([res.data], { type: contentType });
-      const url = URL.createObjectURL(blob);
-
-      const opened = window.open(url, '_blank', 'noopener,noreferrer');
-      if (!opened) {
-        const link = document.createElement('a');
-        link.href = url;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-      }
-
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      return { blob, contentType };
     } catch (err: any) {
       const status = err?.response?.status;
-      let message = err?.message || 'Unable to open document file';
+      let message = err?.message || 'Unable to load document file';
 
       if (err?.response?.data instanceof Blob) {
         try {
@@ -55,18 +46,36 @@ export const documentService = {
             message = parsed.message;
           }
         } catch {
-          // Keep fallback error message if response blob is not JSON
+          // Keep fallback message
         }
       } else if (err?.response?.data?.message) {
         message = err.response.data.message;
       }
 
       console.error(
-        `[documentService.openDocument] Failed${status ? ` (HTTP ${status})` : ''}: ${message}`,
+        `[documentService.fetchDocumentBlob] Failed${
+          status ? ` (HTTP ${status})` : ''
+        }: ${message}`,
         err
       );
       throw new Error(message);
     }
+  },
+
+  async openDocument(id: string) {
+    const { blob } = await this.fetchDocumentBlob(id);
+    const url = URL.createObjectURL(blob);
+    const opened = window.open(url, '_blank', 'noopener,noreferrer');
+    if (!opened) {
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   },
 
   async deleteDocument(id: string) {

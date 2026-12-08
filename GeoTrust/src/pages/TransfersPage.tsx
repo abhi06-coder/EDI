@@ -4,6 +4,7 @@ import { propertyService } from '../services/propertyService';
 import { documentService } from '../services/documentService';
 import { transferService } from '../services/transferService';
 import {
+  DocumentItem,
   DocumentType,
   OwnershipTransfer,
   Property,
@@ -13,6 +14,7 @@ import {
 import { KycBadge } from '../components/common/KycBadge';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { DocumentViewerModal } from '../components/common/DocumentViewerModal';
 import {
   ComputedPartitionGeometry,
   PartitionSplitMap,
@@ -59,7 +61,7 @@ export const TransfersPage: React.FC = () => {
 
   // Action states
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [openingDocId, setOpeningDocId] = useState<string | null>(null);
+  const [viewingDoc, setViewingDoc] = useState<DocumentItem | null>(null);
   const [reviewingDocId, setReviewingDocId] = useState<string | null>(null);
   const [officerRemarksMap, setOfficerRemarksMap] = useState<
     Record<string, string>
@@ -289,15 +291,8 @@ export const TransfersPage: React.FC = () => {
     }
   };
 
-  const handleOpenDoc = async (docId: string) => {
-    setOpeningDocId(docId);
-    try {
-      await documentService.openDocument(docId);
-    } catch (err: any) {
-      setError(err?.message || 'Unable to open document file');
-    } finally {
-      setOpeningDocId(null);
-    }
+  const handleOpenDoc = (doc: DocumentItem) => {
+    setViewingDoc(doc);
   };
 
   const incomingForBuyer = useMemo(
@@ -846,11 +841,10 @@ export const TransfersPage: React.FC = () => {
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
-                              disabled={openingDocId === doc.id}
-                              onClick={() => handleOpenDoc(doc.id)}
+                              onClick={() => handleOpenDoc(doc)}
                               className="px-2.5 py-1 rounded-full border border-light-outline-variant font-label text-[11px] hover:border-mint-emerald"
                             >
-                              {openingDocId === doc.id ? '...' : 'View'}
+                              View
                             </button>
                             {isOfficerActionable && (
                               <>
@@ -984,6 +978,13 @@ export const TransfersPage: React.FC = () => {
           )}
         </div>
       )}
+
+      <DocumentViewerModal
+        documentId={viewingDoc?.id || null}
+        fileName={viewingDoc?.fileName}
+        mimeType={viewingDoc?.mimeType}
+        onClose={() => setViewingDoc(null)}
+      />
     </div>
   );
 };

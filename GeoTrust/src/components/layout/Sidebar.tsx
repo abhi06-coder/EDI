@@ -31,7 +31,7 @@ export const Sidebar: React.FC = () => {
     role === 'VERIFICATION_OFFICER' ? 'OFFICER' : role || 'USER';
 
   return (
-    <aside className="w-full lg:w-[240px] shrink-0 bg-forest-slate text-on-forest-slate lg:rounded-r-xl p-gutter-lg lg:pb-24 flex flex-col justify-between gap-gutter-xl shadow-[8px_0_30px_-12px_rgba(15,41,46,0.28)]">
+    <aside className="w-full lg:w-[250px] shrink-0 bg-forest-slate text-on-forest-slate lg:rounded-r-xl p-gutter-lg lg:pb-24 flex flex-col justify-between gap-gutter-xl shadow-[8px_0_30px_-12px_rgba(15,41,46,0.28)] print:hidden">
       <div className="flex flex-col gap-gutter-xl">
         {/* Brand Header */}
         <Link
@@ -49,30 +49,30 @@ export const Sidebar: React.FC = () => {
           </div>
         </Link>
 
-        {/* Citizen / General Navigation */}
+        {/* Strict Role-Scoped Navigation */}
         <div className="flex flex-col gap-gutter-sm">
-          {role !== 'VERIFICATION_OFFICER' && role !== 'ADMIN' && (
-            <span className="px-gutter-md font-label text-label-sm uppercase tracking-wider text-dark-on-surface-variant">
-              Workspace
-            </span>
-          )}
-          <nav aria-label="Workspace navigation" className="flex flex-row lg:flex-col flex-wrap gap-gutter-xs">
-            <NavLink to="/dashboard" className={linkClass}>
-              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                dashboard
-              </span>
-              <span>Dashboard</span>
-            </NavLink>
-
-            {(role === 'USER' || role === 'ADMIN') && (
+          <nav
+            aria-label="Workspace navigation"
+            className="flex flex-row lg:flex-col flex-wrap gap-gutter-xs"
+          >
+            {role === 'USER' && (
               <>
+                <span className="w-full px-gutter-md font-label text-label-sm uppercase tracking-wider text-dark-on-surface-variant">
+                  Citizen Portal
+                </span>
+                <NavLink to="/dashboard" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    dashboard
+                  </span>
+                  <span>Dashboard</span>
+                </NavLink>
                 <NavLink to="/properties" end className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     home_work
                   </span>
                   <span>My Properties</span>
                 </NavLink>
-                <NavLink to="/properties/new" className={linkClass}>
+                <NavLink to="/properties/add" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     add_location_alt
                   </span>
@@ -84,41 +84,11 @@ export const Sidebar: React.FC = () => {
                   </span>
                   <span>My Applications</span>
                 </NavLink>
-                {role === 'USER' && (
-                  <>
-                    <NavLink to="/transfers" className={linkClass}>
-                      <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                        swap_horiz
-                      </span>
-                      <span>Ownership Transfers</span>
-                    </NavLink>
-                    <NavLink to="/acquisitions" className={linkClass}>
-                      <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                        account_balance
-                      </span>
-                      <span>Govt Acquisitions</span>
-                    </NavLink>
-                  </>
-                )}
-              </>
-            )}
-
-            {(role === 'VERIFICATION_OFFICER' || role === 'ADMIN') && (
-              <>
-                <div className="w-full lg:pt-3 px-gutter-md font-label text-label-sm uppercase tracking-wider text-dark-on-surface-variant">
-                  Officer Portal
-                </div>
-                <NavLink to="/officer/dashboard" className={linkClass}>
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    fact_check
-                  </span>
-                  <span>Review Queue</span>
-                </NavLink>
                 <NavLink to="/transfers" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     swap_horiz
                   </span>
-                  <span>Transfer Queue</span>
+                  <span>Ownership Transfers</span>
                 </NavLink>
                 <NavLink to="/acquisitions" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -126,38 +96,84 @@ export const Sidebar: React.FC = () => {
                   </span>
                   <span>Govt Acquisitions</span>
                 </NavLink>
+                <NavLink to="/profile" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    verified_user
+                  </span>
+                  <span>Profile &amp; DigiLocker</span>
+                </NavLink>
+              </>
+            )}
+
+            {role === 'VERIFICATION_OFFICER' && (
+              <>
+                <span className="w-full px-gutter-md font-label text-label-sm uppercase tracking-wider text-dark-on-surface-variant">
+                  Officer Portal
+                </span>
+                <NavLink to="/officer" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    fact_check
+                  </span>
+                  <span>Verification Queue</span>
+                </NavLink>
+                <NavLink to="/transfers" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    swap_horiz
+                  </span>
+                  <span>Transfers &amp; Partitions</span>
+                </NavLink>
+                <NavLink to="/acquisitions" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    account_balance
+                  </span>
+                  <span>Govt Acquisitions</span>
+                </NavLink>
+                <NavLink to="/profile" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    verified_user
+                  </span>
+                  <span>Profile &amp; DigiLocker</span>
+                </NavLink>
               </>
             )}
 
             {role === 'ADMIN' && (
               <>
-                <div className="w-full lg:pt-3 px-gutter-md font-label text-label-sm uppercase tracking-wider text-dark-on-surface-variant">
+                <span className="w-full px-gutter-md font-label text-label-sm uppercase tracking-wider text-dark-on-surface-variant">
                   Administration
-                </div>
-                <NavLink to="/admin/dashboard" className={linkClass}>
+                </span>
+                <NavLink to="/admin" end className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     analytics
                   </span>
-                  <span>System Analytics</span>
+                  <span>Admin Governance</span>
                 </NavLink>
                 <NavLink to="/admin/users" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     manage_accounts
                   </span>
-                  <span>User Management</span>
+                  <span>Users &amp; Roles</span>
+                </NavLink>
+                <NavLink to="/acquisitions" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    account_balance
+                  </span>
+                  <span>Govt Acquisitions</span>
+                </NavLink>
+                <NavLink to="/transfers" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    swap_horiz
+                  </span>
+                  <span>Transfers &amp; Partitions</span>
+                </NavLink>
+                <NavLink to="/profile" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    verified_user
+                  </span>
+                  <span>Profile &amp; DigiLocker</span>
                 </NavLink>
               </>
             )}
-
-            <div className="w-full lg:pt-3 px-gutter-md font-label text-label-sm uppercase tracking-wider text-dark-on-surface-variant">
-              Identity
-            </div>
-            <NavLink to="/profile" className={linkClass}>
-              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                verified_user
-              </span>
-              <span>Profile &amp; DigiLocker</span>
-            </NavLink>
           </nav>
         </div>
       </div>
@@ -166,13 +182,17 @@ export const Sidebar: React.FC = () => {
       <div className="flex items-center justify-between gap-gutter-sm p-2.5 rounded-md bg-on-forest-slate/10 border border-on-forest-slate/15">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-full bg-mint-emerald text-on-mint-emerald flex items-center justify-center shrink-0">
-            <span className="font-label text-label-sm font-bold">{getInitials(user?.fullName)}</span>
+            <span className="font-label text-label-sm font-bold">
+              {getInitials(user?.fullName)}
+            </span>
           </div>
           <div className="min-w-0">
             <p className="font-label text-label-sm text-on-forest-slate truncate">
               {user?.fullName || 'GeoTrust User'}
             </p>
-            <p className="font-mono text-mono-sm text-luminous-mint">{roleBadgeLabel}</p>
+            <p className="font-mono text-mono-sm text-luminous-mint">
+              {roleBadgeLabel}
+            </p>
           </div>
         </div>
         <button

@@ -8,6 +8,7 @@ export const RegisterPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
+  const [role, setRole] = useState<'USER' | 'VERIFICATION_OFFICER'>('USER');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -29,6 +30,7 @@ export const RegisterPage: React.FC = () => {
         email,
         password,
         phone: phone || undefined,
+        role,
       });
 
       if (res.success) {
@@ -101,7 +103,7 @@ export const RegisterPage: React.FC = () => {
               <span className="font-mono text-mono-sm tabular-nums">01</span>
             </div>
             <p className="font-headline text-title-md text-on-forest-slate">
-              Create Citizen Account (USER Role)
+              Register as Citizen or Verification Officer
             </p>
           </div>
 
@@ -153,6 +155,36 @@ export const RegisterPage: React.FC = () => {
           )}
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
+            <div className="flex flex-col gap-1.5">
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Account Role
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRole('USER')}
+                  className={`py-2 px-3 rounded-full border font-label text-xs transition-colors ${
+                    role === 'USER'
+                      ? 'bg-forest-slate dark:bg-luminous-mint text-on-forest-slate dark:text-on-luminous-mint border-transparent shadow-sm'
+                      : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant'
+                  }`}
+                >
+                  Citizen (Landowner / Buyer)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRole('VERIFICATION_OFFICER')}
+                  className={`py-2 px-3 rounded-full border font-label text-xs transition-colors ${
+                    role === 'VERIFICATION_OFFICER'
+                      ? 'bg-forest-slate dark:bg-luminous-mint text-on-forest-slate dark:text-on-luminous-mint border-transparent shadow-sm'
+                      : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant'
+                  }`}
+                >
+                  Verification Officer
+                </button>
+              </div>
+            </div>
+
             <div className="flex flex-col gap-1.5">
               <label
                 htmlFor="reg-name"
