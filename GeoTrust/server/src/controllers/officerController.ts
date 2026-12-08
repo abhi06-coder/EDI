@@ -3,6 +3,7 @@ import prisma from '../config/database';
 import { AuthRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
 import { mintUlpinFromCentroid } from '../utils/ulpin';
+import { appendLedgerBlock } from '../services/blockchainService';
 
 export const getOfficerApplications = async (req: AuthRequest, res: Response) => {
   try {
@@ -108,20 +109,30 @@ export const submitReview = async (req: AuthRequest, res: Response) => {
     const newStatus = statusMap[decision];
 
     if (newStatus && newStatus !== app.status) {
-      await prisma.$transaction([
-        prisma.verificationRecord.create({
+      const mintedUlpin =
+        decision === 'APPROVED' && !app.property.ulpin
+          ? mintUlpinFromCentroid(
+              app.property.latitude ? Number(app.property.latitude) : null,
+              app.property.longitude ? Number(app.property.longitude) : null,
+              app.property.state,
+              app.property.id
+            )
+          : app.property.ulpin;
+
+      await prisma.$transaction(async (tx) => {
+        await tx.verificationRecord.create({
           data: {
             applicationId: app.id,
             officerId: req.user!.id,
             remarks,
             decision,
           },
-        }),
-        prisma.application.update({
+        });
+        await tx.application.update({
           where: { id: app.id },
           data: { status: newStatus as never },
-        }),
-        prisma.applicationStatusHistory.create({
+        });
+        await tx.applicationStatusHistory.create({
           data: {
             applicationId: app.id,
             changedById: req.user!.id,
@@ -129,30 +140,48 @@ export const submitReview = async (req: AuthRequest, res: Response) => {
             newStatus,
             remarks,
           },
-        }),
-        prisma.notification.create({
+        });
+        await tx.notification.create({
           data: {
             userId: app.applicantId,
             title: `Application ${newStatus.replace(/_/g, ' ')}`,
             message: `Your application ${app.applicationNumber} has been updated to: ${newStatus.replace(/_/g, ' ')}.`,
           },
-        }),
-        ...(decision === 'APPROVED' && !app.property.ulpin
-          ? [
-              prisma.property.update({
-                where: { id: app.propertyId },
-                data: {
-                  ulpin: mintUlpinFromCentroid(
-                    app.property.latitude ? Number(app.property.latitude) : null,
-                    app.property.longitude ? Number(app.property.longitude) : null,
-                    app.property.state,
-                    app.property.id
-                  ),
-                },
-              }),
-            ]
-          : []),
-      ]);
+        });
+
+        if (decision === 'APPROVED' && !app.property.ulpin && mintedUlpin) {
+          await tx.property.update({
+            where: { id: app.propertyId },
+            data: { ulpin: mintedUlpin },
+          });
+        }
+
+        if (decision === 'APPROVED' || decision === 'REJECTED') {
+          await appendLedgerBlock(
+            {
+              actorId: req.user!.id,
+              actorRole: req.user!.role,
+              eventType:
+                decision === 'APPROVED'
+                  ? 'PROPERTY_VERIFICATION_APPROVED'
+                  : 'PROPERTY_VERIFICATION_REJECTED',
+              entityType: 'APPLICATION',
+              entityId: app.id,
+              ulpin: mintedUlpin || null,
+              payload: {
+                applicationNumber: app.applicationNumber,
+                propertyId: app.propertyId,
+                surveyNumber: app.property.surveyNumber,
+                decision,
+                remarks,
+                ulpin: mintedUlpin || null,
+              },
+              summary: `Verification ${decision} for ${app.applicationNumber} (Survey ${app.property.surveyNumber})`,
+            },
+            tx
+          );
+        }
+      });
     } else {
       await prisma.verificationRecord.create({
         data: {

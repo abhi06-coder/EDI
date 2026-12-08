@@ -394,7 +394,7 @@ export const ApplicationsPage: React.FC = () => {
       {/* Modal for new application */}
       {showModal && (
         <div
-          className="fixed inset-0 bg-forest-slate/60 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto"
+          className="fixed inset-0 bg-forest-slate/60 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-[1150] overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="new-application-title"

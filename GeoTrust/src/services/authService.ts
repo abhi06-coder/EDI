@@ -8,6 +8,7 @@ export const authService = {
     password: string;
     phone?: string;
     role?: 'USER' | 'VERIFICATION_OFFICER';
+    assignedRegion?: string;
   }) {
     const res = await api.post<ApiResponse<User>>('/auth/register', data);
     return res.data;
@@ -29,6 +30,15 @@ export const authService = {
 
   async getMe() {
     const res = await api.get<ApiResponse<User>>('/auth/me');
+    return res.data;
+  },
+
+  async updateMyProfile(data: {
+    fullName?: string;
+    phone?: string | null;
+    assignedRegion?: string | null;
+  }) {
+    const res = await api.patch<ApiResponse<User>>('/auth/me', data);
     return res.data;
   },
 };

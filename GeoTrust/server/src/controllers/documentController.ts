@@ -4,6 +4,10 @@ import fs from 'fs';
 import prisma from '../config/database';
 import { AuthRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
+import {
+  appendLedgerBlock,
+  computeSha256Hex,
+} from '../services/blockchainService';
 
 export const uploadDocument = async (req: AuthRequest, res: Response) => {
   if (!req.file || !req.file.buffer) {
@@ -13,6 +17,7 @@ export const uploadDocument = async (req: AuthRequest, res: Response) => {
   const { propertyId, documentType } = req.body;
 
   try {
+    const fileSha256 = computeSha256Hex(req.file.buffer);
     const document = await prisma.document.create({
       data: {
         propertyId: propertyId || null,
@@ -23,6 +28,7 @@ export const uploadDocument = async (req: AuthRequest, res: Response) => {
         mimeType: req.file.mimetype,
         fileSize: BigInt(req.file.size),
         fileData: req.file.buffer,
+        fileSha256,
         reviewStatus: 'PENDING',
       },
     });
@@ -34,6 +40,7 @@ export const uploadDocument = async (req: AuthRequest, res: Response) => {
         id: document.id,
         fileName: document.fileName,
         documentType: document.documentType,
+        fileSha256: document.fileSha256,
         reviewStatus: document.reviewStatus,
         uploadedAt: document.uploadedAt,
       },
@@ -211,7 +218,13 @@ export const reviewDocument = async (req: AuthRequest, res: Response) => {
 
     const doc = await prisma.document.findUnique({
       where: { id: req.params.id },
-      select: { id: true, fileName: true, uploadedById: true },
+      select: {
+        id: true,
+        fileName: true,
+        uploadedById: true,
+        fileSha256: true,
+        property: { select: { id: true, ulpin: true, surveyNumber: true } },
+      },
     });
     if (!doc) return sendError(res, 'Document not found', 404);
 
@@ -231,6 +244,7 @@ export const reviewDocument = async (req: AuthRequest, res: Response) => {
         fileName: true,
         documentType: true,
         mimeType: true,
+        fileSha256: true,
         reviewStatus: true,
         reviewRemarks: true,
         uploadedAt: true,
@@ -251,9 +265,79 @@ export const reviewDocument = async (req: AuthRequest, res: Response) => {
       },
     });
 
+    if (reviewStatus === 'ACCEPTED') {
+      await appendLedgerBlock({
+        actorId: req.user!.id,
+        actorRole: req.user!.role,
+        eventType: 'DOCUMENT_ACCEPTED',
+        entityType: 'DOCUMENT',
+        entityId: doc.id,
+        ulpin: doc.property?.ulpin || null,
+        payload: {
+          documentId: doc.id,
+          fileName: doc.fileName,
+          fileSha256: doc.fileSha256 || null,
+          surveyNumber: doc.property?.surveyNumber || null,
+          reviewedBy: req.user!.id,
+        },
+        summary: `Document "${doc.fileName}" accepted (${doc.fileSha256 ? `SHA256 ${doc.fileSha256.slice(0, 12)}...` : 'metadata verified'})`,
+      });
+    }
+
     return sendSuccess(res, `Document marked as ${reviewStatus}`, updated);
   } catch (err) {
     console.error('reviewDocument error:', err);
     return sendError(res, 'Internal server error', 500);
+  }
+};
+
+export const verifyDocumentIntegrity = async (
+  req: AuthRequest,
+  res: Response
+) => {
+  try {
+    const doc = await prisma.document.findUnique({
+      where: { id: req.params.id },
+      select: {
+        id: true,
+        fileName: true,
+        uploadedById: true,
+        fileData: true,
+        fileSha256: true,
+        reviewStatus: true,
+        uploadedAt: true,
+      },
+    });
+    if (!doc) return sendError(res, 'Document not found', 404);
+
+    if (req.user!.role === 'USER' && doc.uploadedById !== req.user!.id) {
+      return sendError(res, 'Access denied', 403);
+    }
+
+    const hasBytes = Boolean(doc.fileData && doc.fileData.length > 0);
+    const liveSha256 = hasBytes
+      ? computeSha256Hex(Buffer.from(doc.fileData!))
+      : null;
+
+    let integrityStatus: 'MATCH' | 'TAMPERED' | 'UNHASHED_LEGACY' =
+      'UNHASHED_LEGACY';
+
+    if (doc.fileSha256 && liveSha256) {
+      integrityStatus = doc.fileSha256 === liveSha256 ? 'MATCH' : 'TAMPERED';
+    } else if (!doc.fileSha256 && liveSha256) {
+      integrityStatus = 'UNHASHED_LEGACY';
+    }
+
+    return sendSuccess(res, 'Document SHA-256 integrity verified', {
+      documentId: doc.id,
+      fileName: doc.fileName,
+      storedSha256: doc.fileSha256 || null,
+      liveSha256,
+      integrityStatus,
+      verifiedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.error('verifyDocumentIntegrity error:', err);
+    return sendError(res, 'Failed to verify document integrity', 500);
   }
 };

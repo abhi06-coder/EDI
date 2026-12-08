@@ -12,7 +12,7 @@ export const register = async (req: Request, res: Response) => {
     return sendError(res, 'Validation failed', 400, errors.array());
   }
 
-  const { fullName, email, password, phone, role } = req.body;
+  const { fullName, email, password, phone, role, assignedRegion } = req.body;
 
   try {
     if (role === 'ADMIN') {
@@ -33,10 +33,29 @@ export const register = async (req: Request, res: Response) => {
 
     // Hash password with cost factor 12
     const passwordHash = await bcrypt.hash(password, 12);
+    const regionVal =
+      assignedRole === 'VERIFICATION_OFFICER' &&
+      typeof assignedRegion === 'string' &&
+      assignedRegion.trim().length > 0
+        ? assignedRegion.trim()
+        : null;
 
     const user = await prisma.user.create({
-      data: { fullName, email, passwordHash, phone, role: assignedRole },
-      select: { id: true, fullName: true, email: true, role: true },
+      data: {
+        fullName,
+        email,
+        passwordHash,
+        phone,
+        role: assignedRole,
+        assignedRegion: regionVal,
+      },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        role: true,
+        assignedRegion: true,
+      },
     });
 
     return sendSuccess(res, 'Registration successful', user, 201);
@@ -79,6 +98,7 @@ export const login = async (req: Request, res: Response) => {
         isKycVerified: user.isKycVerified,
         kycProvider: user.kycProvider,
         kycVerifiedAt: user.kycVerifiedAt,
+        assignedRegion: user.assignedRegion,
       },
       accessToken: token,
     });
@@ -106,11 +126,65 @@ export const getMe = async (req: AuthRequest, res: Response) => {
         isKycVerified: true,
         kycProvider: true,
         kycVerifiedAt: true,
+        assignedRegion: true,
         createdAt: true,
       },
     });
     return sendSuccess(res, 'User details retrieved', user);
   } catch {
     return sendError(res, 'Internal server error', 500);
+  }
+};
+
+export const updateMyProfile = async (req: AuthRequest, res: Response) => {
+  try {
+    const { fullName, phone, assignedRegion } = req.body as {
+      fullName?: string;
+      phone?: string | null;
+      assignedRegion?: string | null;
+    };
+
+    const data: Record<string, unknown> = {};
+    if (typeof fullName === 'string' && fullName.trim().length >= 2) {
+      data.fullName = fullName.trim();
+    }
+    if (phone !== undefined) {
+      data.phone =
+        typeof phone === 'string' && phone.trim().length > 0
+          ? phone.trim()
+          : null;
+    }
+    if (
+      assignedRegion !== undefined &&
+      (req.user!.role === 'VERIFICATION_OFFICER' || req.user!.role === 'ADMIN')
+    ) {
+      data.assignedRegion =
+        typeof assignedRegion === 'string' && assignedRegion.trim().length > 0
+          ? assignedRegion.trim()
+          : null;
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: req.user!.id },
+      data,
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        role: true,
+        isActive: true,
+        isKycVerified: true,
+        kycProvider: true,
+        kycVerifiedAt: true,
+        assignedRegion: true,
+        createdAt: true,
+      },
+    });
+
+    return sendSuccess(res, 'Profile updated successfully', updated);
+  } catch (err) {
+    console.error('updateMyProfile error:', err);
+    return sendError(res, 'Failed to update profile', 500);
   }
 };

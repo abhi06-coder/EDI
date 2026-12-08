@@ -74,6 +74,11 @@ const PublicPortalPage = lazy(() =>
     default: m.PublicPortalPage,
   }))
 );
+const LedgerExplorerPage = lazy(() =>
+  import('./pages/LedgerExplorerPage').then((m) => ({
+    default: m.LedgerExplorerPage,
+  }))
+);
 const ProfilePage = lazy(() =>
   import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage }))
 );
@@ -213,6 +218,7 @@ export const App: React.FC = () => {
                     }
                   />
                   <Route path="/verify-land" element={<PublicPortalPage />} />
+                  <Route path="/ledger" element={<LedgerExplorerPage />} />
                   <Route
                     path="/profile"
                     element={

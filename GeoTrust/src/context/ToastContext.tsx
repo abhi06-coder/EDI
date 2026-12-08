@@ -82,7 +82,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({
       {/* Floating Toast Stack */}
       <div
         aria-live="polite"
-        className="fixed top-5 right-5 z-[11000] flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)] pointer-events-none"
+        className="fixed top-5 right-5 z-[1200] flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)] pointer-events-none"
       >
         {toasts.map((t) => (
           <div
@@ -113,7 +113,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="geotrust-confirm-title"
-          className="fixed inset-0 z-[11050] flex items-center justify-center p-4 bg-forest-slate/70 backdrop-blur-sm"
+          className="fixed inset-0 z-[1190] flex items-center justify-center p-4 bg-forest-slate/70 backdrop-blur-sm"
           onClick={() => handleConfirmChoice(false)}
         >
           <div

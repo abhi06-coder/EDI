@@ -627,7 +627,7 @@ export const ReviewApplicationPage: React.FC = () => {
 
       {showEncumbranceModal && app.property && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-gutter-md"
+          className="fixed inset-0 z-[1150] flex items-center justify-center bg-black/50 backdrop-blur-sm p-gutter-md"
           role="dialog"
           aria-modal="true"
           aria-labelledby="encumbrance-modal-title"

@@ -102,6 +102,12 @@ export const Sidebar: React.FC = () => {
                   </span>
                   <span>Public Title Search</span>
                 </NavLink>
+                <NavLink to="/ledger" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    link
+                  </span>
+                  <span>Blockchain Ledger</span>
+                </NavLink>
                 <NavLink to="/profile" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     verified_user
@@ -139,6 +145,12 @@ export const Sidebar: React.FC = () => {
                     travel_explore
                   </span>
                   <span>Public Title Search</span>
+                </NavLink>
+                <NavLink to="/ledger" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    link
+                  </span>
+                  <span>Blockchain Ledger</span>
                 </NavLink>
                 <NavLink to="/profile" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -183,6 +195,12 @@ export const Sidebar: React.FC = () => {
                     travel_explore
                   </span>
                   <span>Public Title Search</span>
+                </NavLink>
+                <NavLink to="/ledger" className={linkClass}>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    link
+                  </span>
+                  <span>Blockchain Ledger</span>
                 </NavLink>
                 <NavLink to="/profile" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">

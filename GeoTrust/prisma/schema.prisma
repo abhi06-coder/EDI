@@ -62,6 +62,7 @@ model User {
   kycProvider      String?   @db.VarChar(40)
   kycVerifiedAt    DateTime? @db.Timestamptz
   kycReferenceHash String?   @db.VarChar(128)
+  assignedRegion   String?   @db.VarChar(80)
   createdAt        DateTime  @default(now()) @db.Timestamptz
   updatedAt        DateTime  @updatedAt @db.Timestamptz
 
@@ -168,6 +169,7 @@ model Document {
   mimeType     String               @db.VarChar(100)
   fileSize     BigInt
   fileData     Bytes?
+  fileSha256   String?              @db.VarChar(64)
   uploadedAt    DateTime             @default(now()) @db.Timestamptz
   reviewStatus  DocumentReviewStatus @default(PENDING)
   reviewRemarks String?
@@ -375,4 +377,25 @@ model BuildingPermission {
   @@index([applicantId])
   @@index([status])
   @@map("building_permissions")
+}
+
+model LedgerBlock {
+  id           String   @id @default(uuid())
+  blockIndex   Int      @unique
+  previousHash String   @db.VarChar(64)
+  timestamp    DateTime @default(now()) @db.Timestamptz
+  actorId      String?
+  actorRole    String   @db.VarChar(40)
+  eventType    String   @db.VarChar(60)
+  entityType   String   @db.VarChar(50)
+  entityId     String   @db.VarChar(80)
+  ulpin        String?  @db.VarChar(20)
+  payloadHash  String   @db.VarChar(64)
+  blockHash    String   @unique @db.VarChar(64)
+  summary      String
+
+  @@index([entityType, entityId])
+  @@index([ulpin])
+  @@index([eventType])
+  @@map("ledger_blocks")
 }

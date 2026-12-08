@@ -17,6 +17,7 @@ import {
   normalizeBoundaryPoints,
   toClosedGeoJsonPolygon,
 } from '../utils/spatialOverlap';
+import { appendLedgerBlock } from '../services/blockchainService';
 
 const SQ_METERS_PER_ACRE = 4046.8564224;
 const SQ_METERS_PER_GUNTHA = 1011.7141056;
@@ -1012,6 +1013,24 @@ export const publishAcquisition = async (req: AuthRequest, res: Response) => {
         await tx.notification.createMany({ data: ownerNotifications });
       }
 
+      await appendLedgerBlock(
+        {
+          actorId: req.user!.id,
+          actorRole: req.user!.role,
+          eventType: 'ACQUISITION_AWARD_PUBLISHED',
+          entityType: 'GOVERNMENT_ACQUISITION',
+          entityId: acq.id,
+          payload: {
+            projectName: acq.projectName,
+            projectCode: acq.projectCode,
+            affectedCount: analysis.summary.affectedCount,
+            totalCompensationInr: analysis.summary.totalCompensationInr,
+          },
+          summary: `RFCTLARR Award Published for "${acq.projectName}" (${analysis.summary.affectedCount} parcels frozen, ₹${Math.round(analysis.summary.totalCompensationInr).toLocaleString('en-IN')})`,
+        },
+        tx
+      );
+
       return saved;
     });
 
@@ -1449,6 +1468,26 @@ export const resolveAcquisitionClaim = async (
           }`,
         },
       });
+
+      await appendLedgerBlock(
+        {
+          actorId: req.user!.id,
+          actorRole: req.user!.role,
+          eventType: 'ACQUISITION_CLAIM_RESOLVED',
+          entityType: 'ACQUISITION_CLAIM',
+          entityId: existing.id,
+          ulpin: saved.property?.ulpin || null,
+          payload: {
+            claimId: existing.id,
+            surveyNumber: existing.property.surveyNumber,
+            payoutStatus,
+            bonusStructureInr: bonus,
+            utrNumber: utr,
+          },
+          summary: `Acquisition claim on Survey ${existing.property.surveyNumber} marked ${payoutStatus}${utr ? ` (UTR ${utr})` : ''}`,
+        },
+        tx
+      );
 
       return saved;
     });

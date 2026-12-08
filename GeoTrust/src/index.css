@@ -41,13 +41,24 @@
   vertical-align: middle;
 }
 
-/* Leaflet map container height & dark mode polish */
+/* Leaflet map container height, stacking isolation & dark mode polish */
 .leaflet-container {
   width: 100%;
   height: 100%;
   border-radius: 16px;
   z-index: 10;
+  isolation: isolate;
   font-family: 'Ubuntu', sans-serif;
+}
+
+.leaflet-top,
+.leaflet-bottom {
+  z-index: 400 !important;
+}
+
+.geotrust-map-fullscreen .leaflet-top,
+.geotrust-map-fullscreen .leaflet-bottom {
+  z-index: 1050 !important;
 }
 
 /* Keep satellite imagery crisp & bright in both Light and Dark themes */

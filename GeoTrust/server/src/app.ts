@@ -21,6 +21,7 @@ import kycRoutes from './routes/kycRoutes';
 import acquisitionRoutes from './routes/acquisitionRoutes';
 import buildingRoutes from './routes/buildingRoutes';
 import publicRoutes from './routes/publicRoutes';
+import ledgerRoutes from './routes/ledgerRoutes';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -94,6 +95,7 @@ app.use('/api/kyc', kycRoutes);
 app.use('/api/acquisitions', acquisitionRoutes);
 app.use('/api/building-permissions', buildingRoutes);
 app.use('/api/public', publicRoutes);
+app.use('/api/ledger', ledgerRoutes);
 
 // ─── Global Error Handler ──────────────────────────────────────────
 app.use(

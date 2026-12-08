@@ -2,6 +2,10 @@ import { Router } from 'express';
 import {
   getUsers,
   updateUserRole,
+  updateUserRegion,
+  getUserActivity,
+  getRecommendedOfficers,
+  adminOverrideApplication,
   getReports,
   getAuditLogs,
 } from '../controllers/adminController';
@@ -15,6 +19,10 @@ router.use(authenticate, authorize('ADMIN'));
 
 router.get('/users', getUsers);
 router.patch('/users/:id/role', updateUserRole);
+router.patch('/users/:id/region', updateUserRegion);
+router.get('/users/:id/activity', getUserActivity);
+router.get('/applications/:id/recommended-officers', getRecommendedOfficers);
+router.post('/applications/:id/override', adminOverrideApplication);
 router.get('/reports', getReports);
 router.get('/audit-logs', getAuditLogs);
 

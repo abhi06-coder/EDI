@@ -5,6 +5,7 @@ import {
   viewDocumentFile,
   deleteDocument,
   reviewDocument,
+  verifyDocumentIntegrity,
 } from '../controllers/documentController';
 import { authenticate } from '../middleware/auth';
 import { authorize } from '../middleware/authorize';
@@ -16,6 +17,7 @@ router.use(authenticate);
 
 // upload.single('file') processes the multipart/form-data request
 router.post('/', upload.single('file'), uploadDocument);
+router.get('/:id/verify-integrity', verifyDocumentIntegrity);
 router.get('/:id/view', viewDocumentFile);
 router.get('/:id/file', viewDocumentFile);
 router.get('/:id/download', viewDocumentFile);

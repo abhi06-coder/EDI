@@ -38,6 +38,7 @@ export interface User {
   isKycVerified?: boolean;
   kycProvider?: string | null;
   kycVerifiedAt?: string | null;
+  assignedRegion?: string | null;
   createdAt?: string;
 }
 
@@ -141,6 +142,7 @@ export interface DocumentItem {
   documentType: DocumentType;
   fileName: string;
   mimeType: string;
+  fileSha256?: string | null;
   reviewStatus: DocumentReviewStatus;
   reviewRemarks?: string | null;
   uploadedAt: string;
@@ -620,4 +622,79 @@ export interface PublicParcelSearchResult {
     ccIssuedAt?: string | null;
     ocIssuedAt?: string | null;
   }[];
+}
+
+export interface LedgerBlock {
+  id: string;
+  blockIndex: number;
+  previousHash: string;
+  timestamp: string;
+  actorId?: string | null;
+  actorRole: string;
+  eventType: string;
+  entityType: string;
+  entityId: string;
+  ulpin?: string | null;
+  payloadHash: string;
+  blockHash: string;
+  summary: string;
+}
+
+export interface LedgerChainVerification {
+  isValid: boolean;
+  totalBlocks: number;
+  verifiedBlocks: number;
+  brokenBlockIndex: number | null;
+  latestBlockHash: string | null;
+  reason: string;
+}
+
+export interface DocumentIntegrityResult {
+  documentId: string;
+  fileName: string;
+  storedSha256: string | null;
+  liveSha256: string | null;
+  integrityStatus: 'MATCH' | 'TAMPERED' | 'UNHASHED_LEGACY';
+  verifiedAt: string;
+}
+
+export interface RecommendedOfficerCandidate {
+  officerId: string;
+  fullName: string;
+  email: string;
+  assignedRegion?: string | null;
+  pendingCount: number;
+  distanceKm: number | null;
+  aiMatchScore: number;
+  aiRecommendationReason: string;
+}
+
+export interface UserActivityResponse {
+  user: User;
+  assignedApplications: Application[];
+  assignedPermits: Array<{
+    id: string;
+    permitNumber: string;
+    projectTitle: string;
+    status: string;
+    updatedAt: string;
+    property?: { surveyNumber?: string; ulpin?: string | null };
+  }>;
+  ownedProperties: Property[];
+  submittedPermits: Array<{
+    id: string;
+    permitNumber: string;
+    projectTitle: string;
+    status: string;
+    createdAt: string;
+    property?: { surveyNumber?: string; ulpin?: string | null };
+  }>;
+  auditLogs: Array<{
+    id: string;
+    action: string;
+    entityType: string;
+    entityId?: string | null;
+    details?: Record<string, unknown> | null;
+    createdAt: string;
+  }>;
 }

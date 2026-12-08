@@ -98,7 +98,7 @@ export const VerificationCertificateModal: React.FC<
       role="dialog"
       aria-modal="true"
       aria-labelledby="cert-modal-title"
-      className="fixed inset-0 z-[10500] flex items-center justify-center p-4 bg-forest-slate/75 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-[1150] flex items-center justify-center p-4 bg-forest-slate/75 backdrop-blur-sm overflow-y-auto"
       onClick={onClose}
     >
       <div

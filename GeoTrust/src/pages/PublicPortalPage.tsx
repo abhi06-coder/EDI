@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { publicService } from '../services/publicService';
 import { Property, PublicParcelSearchResult } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -113,11 +113,22 @@ export const PublicPortalPage: React.FC = () => {
     <div className="max-w-7xl mx-auto w-full px-gutter-md md:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
       {/* Header + Search Bar */}
       <section className="rounded-2xl bg-forest-slate text-on-forest-slate p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-md shadow-xl">
-        <div className="inline-flex w-fit items-center gap-2 px-3 py-1 rounded-full bg-mint-emerald/20 border border-luminous-mint/40 font-label text-xs text-luminous-mint">
-          <span className="material-symbols-outlined text-sm" aria-hidden="true">
-            public
-          </span>
-          <span>Public Bhu-Aadhaar (ULPIN) &amp; Bandhkam Verification Portal</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex w-fit items-center gap-2 px-3 py-1 rounded-full bg-mint-emerald/20 border border-luminous-mint/40 font-label text-xs text-luminous-mint">
+            <span className="material-symbols-outlined text-sm" aria-hidden="true">
+              public
+            </span>
+            <span>Public Bhu-Aadhaar (ULPIN) &amp; Bandhkam Verification Portal</span>
+          </div>
+          <Link
+            to="/ledger"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/20 font-label text-xs text-white"
+          >
+            <span className="material-symbols-outlined text-sm" aria-hidden="true">
+              link
+            </span>
+            <span>Blockchain Ledger Explorer</span>
+          </Link>
         </div>
 
         <h1 className="font-display text-headline-lg text-white">

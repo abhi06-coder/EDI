@@ -1,8 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
-import { User, Role } from '../types';
+import { User, Role, UserActivityResponse } from '../types';
+import { KycBadge } from '../components/common/KycBadge';
+import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+
+const REGION_OPTIONS = [
+  'Pune',
+  'Nashik',
+  'Mumbai',
+  'Thane',
+  'Nagpur',
+  'Kolhapur',
+  'Chhatrapati Sambhajinagar',
+];
 
 const ROLE_FILTERS: { key: 'ALL' | Role; label: string }[] = [
   { key: 'ALL', label: 'All' },
@@ -20,6 +32,15 @@ export const AdminUsersPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | Role>('ALL');
   const [loading, setLoading] = useState(true);
+
+  // User/Officer Activity Drawer State
+  const [activityData, setActivityData] = useState<UserActivityResponse | null>(
+    null
+  );
+  const [loadingActivity, setLoadingActivity] = useState(false);
+  const [inspectingUser, setInspectingUser] = useState<User | null>(null);
+  const [drawerRegion, setDrawerRegion] = useState('');
+  const [savingRegion, setSavingRegion] = useState(false);
 
   useEffect(() => {
     fetchUsers();
@@ -56,6 +77,56 @@ export const AdminUsersPage: React.FC = () => {
       showToast(err.response?.data?.message || 'Failed to update user role', 'error');
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const handleOpenActivity = async (target: User) => {
+    setInspectingUser(target);
+    setDrawerRegion(target.assignedRegion || 'Pune');
+    setActivityData(null);
+    setLoadingActivity(true);
+    try {
+      const res = await api.get(`/admin/users/${target.id}/activity`);
+      if (res.data?.data) {
+        setActivityData(res.data.data);
+        setDrawerRegion(res.data.data.user?.assignedRegion || 'Pune');
+      }
+    } catch (err: any) {
+      showToast(
+        err.response?.data?.message || 'Failed to load user activity logs',
+        'error'
+      );
+    } finally {
+      setLoadingActivity(false);
+    }
+  };
+
+  const handleSaveUserRegion = async (userId: string, fullName: string) => {
+    setSavingRegion(true);
+    try {
+      const res = await api.patch(`/admin/users/${userId}/region`, {
+        assignedRegion: drawerRegion,
+      });
+      const updatedRegion = res.data?.data?.assignedRegion ?? drawerRegion;
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === userId ? { ...u, assignedRegion: updatedRegion } : u
+        )
+      );
+      setActivityData((prev) =>
+        prev
+          ? { ...prev, user: { ...prev.user, assignedRegion: updatedRegion } }
+          : prev
+      );
+      setRoleToast(`${fullName} jurisdiction set to ${updatedRegion}`);
+      showToast(`Jurisdiction updated to ${updatedRegion}.`, 'success');
+    } catch (err: any) {
+      showToast(
+        err.response?.data?.message || 'Failed to update officer region',
+        'error'
+      );
+    } finally {
+      setSavingRegion(false);
     }
   };
 
@@ -263,11 +334,18 @@ export const AdminUsersPage: React.FC = () => {
                       </span>
                     </td>
                     <td className="py-gutter-md px-2 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-1 rounded-full font-mono text-mono-sm ${styles.badge}`}
-                      >
-                        {u.role}
-                      </span>
+                      <div className="flex flex-col gap-1 items-start">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 rounded-full font-mono text-mono-sm ${styles.badge}`}
+                        >
+                          {u.role}
+                        </span>
+                        {u.role === 'VERIFICATION_OFFICER' && (
+                          <span className="font-mono text-[11px] text-deep-emerald dark:text-luminous-mint">
+                            Region: {u.assignedRegion || 'All Regions'}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-gutter-md px-2">
                       <select
@@ -284,14 +362,23 @@ export const AdminUsersPage: React.FC = () => {
                       </select>
                     </td>
                     <td className="py-gutter-md pl-2 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        disabled={updatingId === u.id || selectedRole === u.role}
-                        onClick={() => handleRoleChange(u.id, u.fullName, selectedRole)}
-                        className="px-3.5 py-1.5 rounded-full bg-forest-slate dark:bg-dark-primary text-on-forest-slate dark:text-dark-on-primary font-label text-label-sm hover:opacity-90 transition-opacity duration-state-change disabled:opacity-45"
-                      >
-                        {updatingId === u.id ? 'Saving...' : 'Update'}
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenActivity(u)}
+                          className="px-3 py-1.5 rounded-full bg-soft-sage/75 dark:bg-luminous-mint/15 border border-mint-emerald/35 text-on-soft-sage dark:text-luminous-mint font-label text-label-sm hover:opacity-90"
+                        >
+                          Inspect Logs &amp; Activity
+                        </button>
+                        <button
+                          type="button"
+                          disabled={updatingId === u.id || selectedRole === u.role}
+                          onClick={() => handleRoleChange(u.id, u.fullName, selectedRole)}
+                          className="px-3.5 py-1.5 rounded-full bg-forest-slate dark:bg-dark-primary text-on-forest-slate dark:text-dark-on-primary font-label text-label-sm hover:opacity-90 transition-opacity duration-state-change disabled:opacity-45"
+                        >
+                          {updatingId === u.id ? 'Saving...' : 'Update'}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -309,6 +396,219 @@ export const AdminUsersPage: React.FC = () => {
           </p>
         </div>
       </section>
+
+      {/* User & Officer Activity Inspector Drawer */}
+      {inspectingUser && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[1150] flex items-center justify-center p-3 sm:p-6 bg-forest-slate/75 backdrop-blur-sm overflow-y-auto"
+          onClick={() => setInspectingUser(null)}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-2xl p-gutter-lg flex flex-col gap-gutter-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <header className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-light-outline dark:border-dark-outline">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
+                    {inspectingUser.fullName}
+                  </h3>
+                  <KycBadge
+                    verified={activityData?.user?.isKycVerified ?? inspectingUser.isKycVerified}
+                    compact
+                  />
+                  <span className="px-2.5 py-0.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline font-mono text-[11px]">
+                    {inspectingUser.role}
+                  </span>
+                </div>
+                <p className="font-mono text-xs text-light-on-surface-variant mt-0.5">
+                  {inspectingUser.email}{' '}
+                  {inspectingUser.phone ? `• ${inspectingUser.phone}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectingUser(null)}
+                className="w-8 h-8 rounded-full border border-light-outline-variant flex items-center justify-center hover:bg-light-surface"
+              >
+                &times;
+              </button>
+            </header>
+
+            {inspectingUser.role === 'VERIFICATION_OFFICER' && (
+              <div className="rounded-xl bg-soft-sage/40 dark:bg-luminous-mint/5 border border-mint-emerald/30 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <strong className="font-label text-deep-emerald dark:text-luminous-mint block">
+                    Officer Jurisdiction Region
+                  </strong>
+                  <span className="text-light-on-surface-variant">
+                    Used by the AI Regional Officer Matching engine during assignment.
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={drawerRegion}
+                    onChange={(e) => setDrawerRegion(e.target.value)}
+                    className="px-3 py-1.5 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant font-mono"
+                  >
+                    {REGION_OPTIONS.map((reg) => (
+                      <option key={reg} value={reg}>
+                        {reg}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={savingRegion}
+                    onClick={() =>
+                      handleSaveUserRegion(inspectingUser.id, inspectingUser.fullName)
+                    }
+                    className="px-3.5 py-1.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label font-semibold disabled:opacity-50"
+                  >
+                    {savingRegion ? 'Saving...' : 'Save Region'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {loadingActivity ? (
+              <LoadingSpinner message="Loading user & officer activity trail..." />
+            ) : activityData ? (
+              <div className="flex flex-col gap-gutter-md text-xs">
+                {inspectingUser.role === 'VERIFICATION_OFFICER' ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline p-3.5 flex flex-col gap-2">
+                      <h4 className="font-headline text-title-sm">
+                        Assigned Land Applications ({activityData.assignedApplications.length})
+                      </h4>
+                      {activityData.assignedApplications.length === 0 ? (
+                        <p className="text-light-on-surface-variant">No assigned applications.</p>
+                      ) : (
+                        <div className="flex flex-col gap-1.5 max-h-44 overflow-y-auto">
+                          {activityData.assignedApplications.map((a) => (
+                            <div
+                              key={a.id}
+                              className="flex items-center justify-between gap-2 p-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline"
+                            >
+                              <span className="font-mono">
+                                {a.applicationNumber} • Survey {a.property?.surveyNumber} ({a.property?.district})
+                              </span>
+                              <StatusBadge status={a.status} />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline p-3.5 flex flex-col gap-2">
+                      <h4 className="font-headline text-title-sm">
+                        Bandhkam Scrutiny Permits ({activityData.assignedPermits.length})
+                      </h4>
+                      {activityData.assignedPermits.length === 0 ? (
+                        <p className="text-light-on-surface-variant">No Bandhkam permits reviewed.</p>
+                      ) : (
+                        <div className="flex flex-col gap-1.5 max-h-44 overflow-y-auto">
+                          {activityData.assignedPermits.map((bp) => (
+                            <div
+                              key={bp.id}
+                              className="flex items-center justify-between gap-2 p-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline"
+                            >
+                              <span className="font-mono truncate">
+                                {bp.permitNumber} • {bp.projectTitle}
+                              </span>
+                              <StatusBadge status={bp.status} />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline p-3.5 flex flex-col gap-2">
+                      <h4 className="font-headline text-title-sm">
+                        Registered Properties ({activityData.ownedProperties.length})
+                      </h4>
+                      {activityData.ownedProperties.length === 0 ? (
+                        <p className="text-light-on-surface-variant">No registered properties.</p>
+                      ) : (
+                        <div className="flex flex-col gap-1.5 max-h-44 overflow-y-auto">
+                          {activityData.ownedProperties.map((p) => (
+                            <div
+                              key={p.id}
+                              className="flex items-center justify-between gap-2 p-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline"
+                            >
+                              <span className="font-mono">
+                                Survey {p.surveyNumber} • {p.ulpin || 'ULPIN Pending'}
+                              </span>
+                              <StatusBadge status={p.encumbranceStatus || 'CLEAR'} />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline p-3.5 flex flex-col gap-2">
+                      <h4 className="font-headline text-title-sm">
+                        Bandhkam Applications ({activityData.submittedPermits.length})
+                      </h4>
+                      {activityData.submittedPermits.length === 0 ? (
+                        <p className="text-light-on-surface-variant">No building permits.</p>
+                      ) : (
+                        <div className="flex flex-col gap-1.5 max-h-44 overflow-y-auto">
+                          {activityData.submittedPermits.map((bp) => (
+                            <div
+                              key={bp.id}
+                              className="flex items-center justify-between gap-2 p-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline"
+                            >
+                              <span className="font-mono truncate">
+                                {bp.permitNumber} • {bp.projectTitle}
+                              </span>
+                              <StatusBadge status={bp.status} />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline p-3.5 flex flex-col gap-2">
+                  <h4 className="font-headline text-title-sm">
+                    Chronological AuditLog Trail ({activityData.auditLogs.length})
+                  </h4>
+                  {activityData.auditLogs.length === 0 ? (
+                    <p className="text-light-on-surface-variant">No AuditLog events recorded yet.</p>
+                  ) : (
+                    <div className="max-h-56 overflow-y-auto divide-y divide-light-outline dark:divide-dark-outline font-mono text-[11px]">
+                      {activityData.auditLogs.map((log) => (
+                        <div
+                          key={log.id}
+                          className="py-2 flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-deep-emerald dark:text-luminous-mint">
+                              {log.action}
+                            </span>
+                            <span className="text-light-on-surface-variant">
+                              {log.entityType} {log.entityId ? `(${log.entityId.slice(0, 8)}...)` : ''}
+                            </span>
+                          </div>
+                          <span className="text-light-on-surface-variant tabular-nums">
+                            {new Date(log.createdAt).toLocaleString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,5 +1,10 @@
 import api from './api';
-import { ApiResponse, DocumentItem, DocumentType } from '../types';
+import {
+  ApiResponse,
+  DocumentIntegrityResult,
+  DocumentItem,
+  DocumentType,
+} from '../types';
 
 export const documentService = {
   async uploadDocument(file: File, documentType: DocumentType, propertyId?: string) {
@@ -91,6 +96,13 @@ export const documentService = {
     const res = await api.patch<ApiResponse<DocumentItem>>(
       `/documents/${id}/review`,
       { reviewStatus, reviewRemarks }
+    );
+    return res.data;
+  },
+
+  async verifyIntegrity(id: string) {
+    const res = await api.get<ApiResponse<DocumentIntegrityResult>>(
+      `/documents/${id}/verify-integrity`
     );
     return res.data;
   },

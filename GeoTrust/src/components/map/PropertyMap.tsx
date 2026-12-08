@@ -12,6 +12,11 @@ import {
 } from 'react-leaflet';
 import L from 'leaflet';
 import {
+  FlyTarget,
+  MapFlyController,
+  MapLocationSearch,
+} from './MapLocationSearch';
+import {
   BoundaryOverlapConflict,
   NearbyBoundary,
   Property,
@@ -89,9 +94,12 @@ export const MapLayerToggle: React.FC<{
   onChange: (mode: MapLayerMode) => void;
   showLabels: boolean;
   onToggleLabels: () => void;
-}> = ({ mode, onChange, showLabels, onToggleLabels }) => (
+  isFullscreen?: boolean;
+}> = ({ mode, onChange, showLabels, onToggleLabels, isFullscreen = false }) => (
   <div
-    className="absolute top-3 right-3 z-[1000] flex items-center gap-1.5"
+    className={`absolute top-3 right-3 ${
+      isFullscreen ? 'z-[1050]' : 'z-[400]'
+    } flex items-center gap-1.5`}
     onClick={(e) => e.stopPropagation()}
     onMouseDown={(e) => e.stopPropagation()}
   >
@@ -165,7 +173,9 @@ export const FullscreenToggleButton: React.FC<{
     }}
     onMouseDown={(e) => e.stopPropagation()}
     aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-    className="absolute bottom-6 right-3 z-[1000] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface font-label text-xs shadow-md hover:border-mint-emerald dark:hover:border-luminous-mint transition"
+    className={`absolute bottom-6 right-3 ${
+      isFullscreen ? 'z-[1050]' : 'z-[400]'
+    } inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface font-label text-xs shadow-md hover:border-mint-emerald dark:hover:border-luminous-mint transition`}
   >
     <span
       className="material-symbols-outlined text-sm text-mint-emerald dark:text-luminous-mint"
@@ -269,6 +279,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
   const [showLabels, setShowLabels] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
+  const [flyTarget, setFlyTarget] = useState<FlyTarget | null>(null);
 
   useEffect(() => {
     if (!isFullscreen) return undefined;
@@ -316,11 +327,25 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
       : null;
 
   return (
+    <div className="flex flex-col gap-2 w-full">
+      {!isFullscreen && (
+        <MapLocationSearch
+          compact
+          onSelectLocation={(loc) =>
+            setFlyTarget({
+              lat: loc.lat,
+              lng: loc.lng,
+              zoom: loc.zoom,
+              nonce: Date.now(),
+            })
+          }
+        />
+      )}
     <div
       style={isFullscreen ? { height: '100vh', width: '100vw' } : { height }}
       className={`${
         isFullscreen
-          ? 'fixed inset-0 z-[9999] w-screen h-screen rounded-none border-0'
+          ? 'geotrust-map-fullscreen fixed inset-0 z-[1040] w-screen h-screen rounded-none border-0'
           : 'relative w-full rounded-md border border-light-outline dark:border-dark-outline shadow-inner'
       } overflow-hidden bg-soft-sage/40 dark:bg-dark-surface ${
         layerMode === 'satellite' ? 'map-satellite-mode' : 'map-street-mode'
@@ -331,6 +356,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
         onChange={setLayerMode}
         showLabels={showLabels}
         onToggleLabels={() => setShowLabels((prev) => !prev)}
+        isFullscreen={isFullscreen}
       />
 
       {/* Fullscreen Floating Top-Left HUD Pill */}
@@ -338,7 +364,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
         <div
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
-          className="absolute top-14 left-3 sm:top-3 sm:left-14 z-[1000] flex flex-wrap items-center gap-2.5 px-3.5 py-2 rounded-full bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline shadow-lg max-w-[calc(100vw-1.5rem)]"
+          className="absolute top-14 left-3 sm:top-3 sm:left-14 z-[1050] flex flex-wrap items-center gap-2.5 px-3.5 py-2 rounded-full bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline shadow-lg max-w-[calc(100vw-1.5rem)]"
         >
           <span className="inline-flex items-center gap-1.5 font-mono text-xs text-light-on-surface dark:text-dark-on-surface tabular-nums">
             <span
@@ -376,6 +402,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
         scrollWheelZoom={true}
         style={{ height: '100%', width: '100%' }}
       >
+        <MapFlyController target={flyTarget} />
         <MapSizeInvalidator isFullscreen={isFullscreen} />
         <MapUpdater center={defaultCenter} zoom={zoom} />
         <MapTileLayers mode={layerMode} showLabels={showLabels} />
@@ -455,6 +482,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
           );
         })}
       </MapContainer>
+    </div>
     </div>
   );
 });
@@ -798,6 +826,7 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
   const [layerMode, setLayerMode] = useState<MapLayerMode>('satellite');
   const [showLabels, setShowLabels] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [flyTarget, setFlyTarget] = useState<FlyTarget | null>(null);
 
   const isDraggingMarkerRef = useRef(false);
   const hasDraggedRef = useRef(false);
@@ -850,11 +879,24 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
     (points.length > 0 ? points[0] : fallbackParcelCenter || [18.5204, 73.8567]);
 
   return (
+    <div className="flex flex-col gap-2 w-full">
+      {!isFullscreen && (
+        <MapLocationSearch
+          onSelectLocation={(loc) =>
+            setFlyTarget({
+              lat: loc.lat,
+              lng: loc.lng,
+              zoom: loc.zoom,
+              nonce: Date.now(),
+            })
+          }
+        />
+      )}
     <div
       style={isFullscreen ? { height: '100vh', width: '100vw' } : { height }}
       className={`${
         isFullscreen
-          ? 'fixed inset-0 z-[9999] w-screen h-screen rounded-none border-0'
+          ? 'geotrust-map-fullscreen fixed inset-0 z-[1040] w-screen h-screen rounded-none border-0'
           : 'relative w-full rounded-md border border-light-outline dark:border-dark-outline shadow-inner'
       } overflow-hidden bg-soft-sage/40 dark:bg-dark-surface ${
         layerMode === 'satellite' ? 'map-satellite-mode' : 'map-street-mode'
@@ -865,6 +907,7 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
         onChange={setLayerMode}
         showLabels={showLabels}
         onToggleLabels={() => setShowLabels((prev) => !prev)}
+        isFullscreen={isFullscreen}
       />
 
       {/* Fullscreen Floating Top-Left HUD Pill */}
@@ -872,7 +915,7 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
         <div
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
-          className="absolute top-14 left-3 sm:top-3 sm:left-14 z-[1000] flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-full bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline shadow-lg max-w-[calc(100vw-1.5rem)]"
+          className="absolute top-14 left-3 sm:top-3 sm:left-14 z-[1050] flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-full bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline shadow-lg max-w-[calc(100vw-1.5rem)]"
         >
           <span className="inline-flex items-center gap-1.5 font-mono text-xs text-light-on-surface dark:text-dark-on-surface tabular-nums">
             <span
@@ -937,6 +980,7 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
         scrollWheelZoom={true}
         style={{ height: '100%', width: '100%' }}
       >
+        <MapFlyController target={flyTarget} />
         <MapSizeInvalidator isFullscreen={isFullscreen} />
         <BoundaryCenterUpdater
           center={center}
@@ -991,6 +1035,7 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
           hudOverlapBadgeRef={hudOverlapBadgeRef}
         />
       </MapContainer>
+    </div>
     </div>
   );
 });

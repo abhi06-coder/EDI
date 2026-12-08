@@ -1,10 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
 import { applicationService } from '../services/applicationService';
-import { Application, User } from '../types';
+import { documentService } from '../services/documentService';
+import { propertyService } from '../services/propertyService';
+import {
+  Application,
+  DocumentItem,
+  RecommendedOfficerCandidate,
+  User,
+} from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { KycBadge } from '../components/common/KycBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { DocumentViewerModal } from '../components/common/DocumentViewerModal';
+import { PropertyMap } from '../components/map/PropertyMap';
 
 const STATUS_PILL_STYLES: Record<string, { pill: string; dot: string }> = {
   UNDER_REVIEW: {
@@ -48,6 +58,27 @@ export const AdminDashboardPage: React.FC = () => {
   const [assignToast, setAssignToast] = useState<string | null>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Admin Application Inspection & AI Regional Matching State
+  const [inspectApp, setInspectApp] = useState<Application | null>(null);
+  const [loadingInspect, setLoadingInspect] = useState(false);
+  const [recommendations, setRecommendations] = useState<
+    RecommendedOfficerCandidate[]
+  >([]);
+  const [overrideRemarks, setOverrideRemarks] = useState('');
+  const [overriding, setOverriding] = useState(false);
+  const [viewingDoc, setViewingDoc] = useState<DocumentItem | null>(null);
+  const [reviewingDocId, setReviewingDocId] = useState<string | null>(null);
+  const [encStatus, setEncStatus] = useState<
+    'CLEAR' | 'BANK_MORTGAGE' | 'COURT_STAY'
+  >('CLEAR');
+  const [encAuthority, setEncAuthority] = useState('');
+  const [encRemarks, setEncRemarks] = useState('');
+  const [updatingEnc, setUpdatingEnc] = useState(false);
+
+  const handleCloseDocModal = useCallback(() => {
+    setViewingDoc(null);
+  }, []);
 
   useEffect(() => {
     fetchAdminData();
@@ -107,6 +138,170 @@ export const AdminDashboardPage: React.FC = () => {
       showToast(err.response?.data?.message || 'Failed to assign application', 'error');
     } finally {
       setAssigningId(null);
+    }
+  };
+
+  const handleOpenInspect = async (appId: string) => {
+    setLoadingInspect(true);
+    setOverrideRemarks('');
+    setRecommendations([]);
+    try {
+      const [dossierRes, recRes] = await Promise.all([
+        applicationService.getApplicationById(appId),
+        api.get(`/admin/applications/${appId}/recommended-officers`),
+      ]);
+      if (dossierRes.success && dossierRes.data) {
+        const dossier = dossierRes.data;
+        setInspectApp(dossier);
+        const curEnc = dossier.property?.encumbranceStatus;
+        setEncStatus(
+          curEnc === 'BANK_MORTGAGE' || curEnc === 'COURT_STAY'
+            ? curEnc
+            : 'CLEAR'
+        );
+        setEncAuthority(
+          dossier.property?.encumbranceDetails?.authorityOrBank || ''
+        );
+        setEncRemarks(dossier.property?.encumbranceDetails?.remarks || '');
+      }
+      if (recRes.data?.data?.candidates) {
+        setRecommendations(recRes.data.data.candidates);
+      }
+    } catch (err: any) {
+      showToast(
+        err.response?.data?.message || 'Failed to open application inspection',
+        'error'
+      );
+    } finally {
+      setLoadingInspect(false);
+    }
+  };
+
+  const handleAssignRecommended = async (
+    applicationId: string,
+    applicationNumber: string,
+    officerId: string
+  ) => {
+    setSelectedOfficers((prev) => ({ ...prev, [applicationId]: officerId }));
+    setAssigningId(applicationId);
+    try {
+      await applicationService.assignApplication(applicationId, officerId);
+      setApplications((prev) =>
+        prev.map((a) =>
+          a.id === applicationId
+            ? { ...a, assignedOfficerId: officerId, status: 'UNDER_REVIEW' }
+            : a
+        )
+      );
+      setInspectApp((prev) =>
+        prev && prev.id === applicationId
+          ? { ...prev, assignedOfficerId: officerId, status: 'UNDER_REVIEW' }
+          : prev
+      );
+      showToast(
+        `${applicationNumber} assigned via AI regional match.`,
+        'success'
+      );
+    } catch (err: any) {
+      showToast(
+        err.response?.data?.message || 'Failed to assign recommended officer',
+        'error'
+      );
+    } finally {
+      setAssigningId(null);
+    }
+  };
+
+  const handleInspectDocumentReview = async (
+    docId: string,
+    reviewStatus: 'ACCEPTED' | 'REJECTED'
+  ) => {
+    setReviewingDocId(docId);
+    try {
+      const res = await documentService.reviewDocument(docId, reviewStatus);
+      if (res.success && res.data) {
+        setInspectApp((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            applicationDocuments: prev.applicationDocuments?.map((ad) =>
+              ad.document.id === docId
+                ? { ...ad, document: { ...ad.document, ...res.data } }
+                : ad
+            ),
+          };
+        });
+        showToast(`Document marked ${reviewStatus}.`, 'success');
+      }
+    } catch (err: any) {
+      showToast(
+        err.response?.data?.message || 'Document review update failed.',
+        'error'
+      );
+    } finally {
+      setReviewingDocId(null);
+    }
+  };
+
+  const handleAdminOverride = async (
+    decision: 'APPROVED' | 'REJECTED' | 'ADDITIONAL_INFO_REQUIRED'
+  ) => {
+    if (!inspectApp) return;
+    setOverriding(true);
+    try {
+      const res = await api.post(`/admin/applications/${inspectApp.id}/override`, {
+        decision,
+        remarks: overrideRemarks.trim() || undefined,
+      });
+      if (res.data?.success) {
+        showToast(
+          `Admin verdict applied: ${decision.replace(/_/g, ' ')}.`,
+          'success'
+        );
+        await fetchAdminData();
+        await handleOpenInspect(inspectApp.id);
+      }
+    } catch (err: any) {
+      showToast(
+        err.response?.data?.message || 'Admin verification override failed.',
+        'error'
+      );
+    } finally {
+      setOverriding(false);
+    }
+  };
+
+  const handleAdminUpdateEncumbrance = async () => {
+    if (!inspectApp?.property) return;
+    setUpdatingEnc(true);
+    try {
+      const res = await propertyService.updateEncumbrance(inspectApp.property.id, {
+        encumbranceStatus: encStatus,
+        authorityOrBank: encAuthority.trim() || undefined,
+        remarks: encRemarks.trim() || undefined,
+      });
+      if (res.success && res.data) {
+        setInspectApp((prev) =>
+          prev && prev.property
+            ? {
+                ...prev,
+                property: {
+                  ...prev.property,
+                  encumbranceStatus: res.data!.encumbranceStatus,
+                  encumbranceDetails: res.data!.encumbranceDetails,
+                },
+              }
+            : prev
+        );
+        showToast(`Encumbrance status updated to ${encStatus}.`, 'success');
+      }
+    } catch (err: any) {
+      showToast(
+        err.response?.data?.message || 'Failed to update encumbrance lock.',
+        'error'
+      );
+    } finally {
+      setUpdatingEnc(false);
     }
   };
 
@@ -326,24 +521,35 @@ export const AdminDashboardPage: React.FC = () => {
                         <option value="">-- Select Officer --</option>
                         {officers.map((officer) => (
                           <option key={officer.id} value={officer.id}>
-                            {officer.fullName} ({officer.email})
+                            {officer.fullName}
+                            {officer.assignedRegion ? ` [${officer.assignedRegion}]` : ''} (
+                            {officer.email})
                           </option>
                         ))}
                       </select>
                     </td>
                     <td className="py-gutter-md pl-gutter-md text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        disabled={assigningId === app.id || !selectedOfficers[app.id]}
-                        onClick={() => handleAssign(app.id, app.applicationNumber)}
-                        className="px-gutter-md py-2 rounded-full bg-forest-slate dark:bg-dark-primary text-on-forest-slate dark:text-dark-on-primary font-label text-label-sm hover:opacity-90 transition-opacity duration-state-change disabled:opacity-50"
-                      >
-                        {assigningId === app.id
-                          ? 'Assigning...'
-                          : app.assignedOfficerId
-                          ? 'Reassign'
-                          : 'Assign'}
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenInspect(app.id)}
+                          className="px-3 py-2 rounded-full bg-soft-sage/75 dark:bg-luminous-mint/15 border border-mint-emerald/35 text-on-soft-sage dark:text-luminous-mint font-label text-label-sm hover:opacity-90"
+                        >
+                          Inspect &amp; Verify
+                        </button>
+                        <button
+                          type="button"
+                          disabled={assigningId === app.id || !selectedOfficers[app.id]}
+                          onClick={() => handleAssign(app.id, app.applicationNumber)}
+                          className="px-gutter-md py-2 rounded-full bg-forest-slate dark:bg-dark-primary text-on-forest-slate dark:text-dark-on-primary font-label text-label-sm hover:opacity-90 transition-opacity duration-state-change disabled:opacity-50"
+                        >
+                          {assigningId === app.id
+                            ? 'Assigning...'
+                            : app.assignedOfficerId
+                            ? 'Reassign'
+                            : 'Assign'}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -430,6 +636,331 @@ export const AdminDashboardPage: React.FC = () => {
           </table>
         </div>
       </section>
+
+      {/* Admin Application Inspection & Override Modal */}
+      {(loadingInspect || inspectApp) && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[1150] flex items-center justify-center p-3 sm:p-6 bg-forest-slate/75 backdrop-blur-sm overflow-y-auto"
+          onClick={() => setInspectApp(null)}
+        >
+          <div
+            className="w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-2xl p-gutter-lg flex flex-col gap-gutter-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {loadingInspect && !inspectApp ? (
+              <LoadingSpinner message="Loading full application dossier & AI regional matches..." />
+            ) : inspectApp ? (
+              <>
+                <header className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-light-outline dark:border-dark-outline">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-title-md font-bold">
+                        {inspectApp.applicationNumber}
+                      </span>
+                      <StatusBadge status={inspectApp.status} />
+                      <StatusBadge
+                        status={inspectApp.property?.encumbranceStatus || 'CLEAR'}
+                      />
+                    </div>
+                    <p className="font-body text-xs text-light-on-surface-variant mt-1 flex flex-wrap items-center gap-1.5">
+                      <span>
+                        Applicant: {inspectApp.applicant?.fullName} (
+                        {inspectApp.applicant?.email})
+                      </span>
+                      <KycBadge
+                        verified={inspectApp.applicant?.isKycVerified}
+                        compact
+                      />
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInspectApp(null)}
+                    className="w-8 h-8 rounded-full border border-light-outline-variant flex items-center justify-center hover:bg-light-surface"
+                  >
+                    &times;
+                  </button>
+                </header>
+
+                {/* AI Regional Officer Recommendation Banner */}
+                {recommendations.length > 0 && (
+                  <div className="rounded-xl bg-soft-sage/45 dark:bg-luminous-mint/10 border border-mint-emerald/40 p-4 flex flex-col gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-label text-xs font-semibold text-deep-emerald dark:text-luminous-mint flex items-center gap-1">
+                          <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                            auto_awesome
+                          </span>
+                          AI Regional Officer Recommendation
+                        </span>
+                        <p className="text-xs text-light-on-surface dark:text-dark-on-surface mt-0.5">
+                          {recommendations[0].fullName} —{' '}
+                          {recommendations[0].aiRecommendationReason}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={assigningId === inspectApp.id}
+                        onClick={() =>
+                          handleAssignRecommended(
+                            inspectApp.id,
+                            inspectApp.applicationNumber,
+                            recommendations[0].officerId
+                          )
+                        }
+                        className="px-4 py-2 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-xs font-semibold shadow-sm shrink-0"
+                      >
+                        Assign AI-Recommended Officer
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {recommendations.map((c) => (
+                        <button
+                          key={c.officerId}
+                          type="button"
+                          onClick={() =>
+                            handleAssignRecommended(
+                              inspectApp.id,
+                              inspectApp.applicationNumber,
+                              c.officerId
+                            )
+                          }
+                          className="px-3 py-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant text-[11px] font-mono hover:border-mint-emerald"
+                        >
+                          {c.fullName} ({c.assignedRegion || 'Any'} •{' '}
+                          {c.aiMatchScore}%)
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md">
+                  {/* Left: Parcel + Map */}
+                  <div className="flex flex-col gap-3">
+                    <div className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline p-3 grid grid-cols-2 gap-2 text-xs font-mono">
+                      <div>
+                        <span className="text-light-on-surface-variant block">
+                          Survey No.
+                        </span>
+                        <strong>{inspectApp.property?.surveyNumber}</strong>
+                      </div>
+                      <div>
+                        <span className="text-light-on-surface-variant block">
+                          14-Digit ULPIN
+                        </span>
+                        <strong>{inspectApp.property?.ulpin || 'Pending Mint'}</strong>
+                      </div>
+                      <div>
+                        <span className="text-light-on-surface-variant block">
+                          Location
+                        </span>
+                        <strong>
+                          {[
+                            inspectApp.property?.village,
+                            inspectApp.property?.district,
+                          ]
+                            .filter(Boolean)
+                            .join(', ')}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-light-on-surface-variant block">
+                          Area
+                        </span>
+                        <strong>
+                          {inspectApp.property?.area}{' '}
+                          {inspectApp.property?.areaUnit}
+                        </strong>
+                      </div>
+                    </div>
+
+                    {inspectApp.property && (
+                      <PropertyMap
+                        properties={[inspectApp.property]}
+                        height="240px"
+                        zoom={16}
+                      />
+                    )}
+                  </div>
+
+                  {/* Right: Documents + Officer History + Admin Override */}
+                  <div className="flex flex-col gap-3 text-xs">
+                    <div className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline p-3 flex flex-col gap-2">
+                      <h4 className="font-headline text-title-sm">
+                        Documents ({inspectApp.applicationDocuments?.length || 0})
+                      </h4>
+                      {inspectApp.applicationDocuments &&
+                      inspectApp.applicationDocuments.length > 0 ? (
+                        <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto">
+                          {inspectApp.applicationDocuments.map((ad) => (
+                            <div
+                              key={ad.document.id}
+                              className="flex flex-wrap items-center justify-between gap-1.5 p-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline"
+                            >
+                              <span className="font-mono truncate max-w-[170px]">
+                                {ad.document.fileName}
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <StatusBadge status={ad.document.reviewStatus} />
+                                <button
+                                  type="button"
+                                  onClick={() => setViewingDoc(ad.document)}
+                                  className="px-2 py-0.5 rounded-full border border-light-outline-variant hover:border-mint-emerald"
+                                >
+                                  View / SHA-256
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={reviewingDocId === ad.document.id}
+                                  onClick={() =>
+                                    handleInspectDocumentReview(
+                                      ad.document.id,
+                                      'ACCEPTED'
+                                    )
+                                  }
+                                  className="px-2 py-0.5 rounded-full bg-soft-sage text-on-soft-sage"
+                                >
+                                  Accept
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={reviewingDocId === ad.document.id}
+                                  onClick={() =>
+                                    handleInspectDocumentReview(
+                                      ad.document.id,
+                                      'REJECTED'
+                                    )
+                                  }
+                                  className="px-2 py-0.5 rounded-full bg-soft-coral text-on-soft-coral"
+                                >
+                                  Reject
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-light-on-surface-variant">
+                          No documents attached.
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Encumbrance Quick Lock Control */}
+                    <div className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline p-3 flex flex-col gap-2">
+                      <h4 className="font-headline text-title-sm">
+                        Parcel Encumbrance Lock
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <select
+                          value={encStatus}
+                          onChange={(e) =>
+                            setEncStatus(
+                              e.target.value as
+                                | 'CLEAR'
+                                | 'BANK_MORTGAGE'
+                                | 'COURT_STAY'
+                            )
+                          }
+                          className="px-2.5 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant"
+                        >
+                          <option value="CLEAR">CLEAR</option>
+                          <option value="BANK_MORTGAGE">BANK_MORTGAGE</option>
+                          <option value="COURT_STAY">COURT_STAY</option>
+                        </select>
+                        <input
+                          type="text"
+                          value={encAuthority}
+                          onChange={(e) => setEncAuthority(e.target.value)}
+                          placeholder="Bank / Court"
+                          className="px-2.5 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant"
+                        />
+                        <button
+                          type="button"
+                          disabled={updatingEnc}
+                          onClick={handleAdminUpdateEncumbrance}
+                          className="px-3 py-1.5 rounded-full bg-forest-slate text-white font-label font-semibold disabled:opacity-50"
+                        >
+                          {updatingEnc ? 'Saving...' : 'Update Lock'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Officer Scrutiny History */}
+                    {inspectApp.verificationRecords &&
+                      inspectApp.verificationRecords.length > 0 && (
+                        <div className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline p-3 flex flex-col gap-1 max-h-28 overflow-y-auto">
+                          <h4 className="font-headline text-title-sm">
+                            Officer Scrutiny Remarks
+                          </h4>
+                          {inspectApp.verificationRecords.map((rec) => (
+                            <p key={rec.id} className="text-[11px]">
+                              <strong>{rec.officer?.fullName || 'Officer'}:</strong>{' '}
+                              [{rec.decision}] {rec.remarks}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+
+                    {/* Admin Verification Override */}
+                    <div className="rounded-xl bg-soft-sage/30 dark:bg-luminous-mint/5 border border-mint-emerald/35 p-3 flex flex-col gap-2">
+                      <h4 className="font-headline text-title-sm">
+                        Admin Verification Override
+                      </h4>
+                      <textarea
+                        rows={2}
+                        value={overrideRemarks}
+                        onChange={(e) => setOverrideRemarks(e.target.value)}
+                        placeholder="Administrative verification verdict remarks..."
+                        className="w-full px-3 py-2 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant"
+                      />
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={overriding}
+                          onClick={() =>
+                            handleAdminOverride('ADDITIONAL_INFO_REQUIRED')
+                          }
+                          className="px-3 py-1.5 rounded-full bg-warm-sand text-on-warm-sand font-label font-semibold"
+                        >
+                          Request Info
+                        </button>
+                        <button
+                          type="button"
+                          disabled={overriding}
+                          onClick={() => handleAdminOverride('REJECTED')}
+                          className="px-3 py-1.5 rounded-full bg-soft-coral text-on-soft-coral font-label font-semibold"
+                        >
+                          Reject
+                        </button>
+                        <button
+                          type="button"
+                          disabled={overriding}
+                          onClick={() => handleAdminOverride('APPROVED')}
+                          className="px-4 py-1.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label font-semibold"
+                        >
+                          Approve Application
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      <DocumentViewerModal
+        documentId={viewingDoc?.id || null}
+        fileName={viewingDoc?.fileName}
+        mimeType={viewingDoc?.mimeType}
+        onClose={handleCloseDocModal}
+      />
     </div>
   );
 };

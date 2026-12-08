@@ -467,7 +467,7 @@ export const PropertiesPage: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-labelledby="deletion-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-forest-slate/65 backdrop-blur-sm"
+          className="fixed inset-0 z-[1150] flex items-center justify-center p-4 bg-forest-slate/65 backdrop-blur-sm"
           onClick={closeDeletionModal}
         >
           <div
@@ -558,7 +558,7 @@ export const PropertiesPage: React.FC = () => {
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-forest-slate/65 backdrop-blur-sm"
+          className="fixed inset-0 z-[1150] flex items-center justify-center p-4 bg-forest-slate/65 backdrop-blur-sm"
           onClick={() => setDocsModalProp(null)}
         >
           <div

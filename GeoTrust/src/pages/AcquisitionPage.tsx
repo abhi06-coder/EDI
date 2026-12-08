@@ -1833,7 +1833,7 @@ export const AcquisitionPage: React.FC = () => {
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-forest-slate/70 backdrop-blur-sm"
+          className="fixed inset-0 z-[1150] flex items-center justify-center p-4 bg-forest-slate/70 backdrop-blur-sm"
           onClick={() => setClaimParcel(null)}
         >
           <div
@@ -1950,7 +1950,7 @@ export const AcquisitionPage: React.FC = () => {
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-forest-slate/70 backdrop-blur-sm overflow-y-auto"
+          className="fixed inset-0 z-[1150] flex items-center justify-center p-4 bg-forest-slate/70 backdrop-blur-sm overflow-y-auto"
           onClick={() => setNoticeParcel(null)}
         >
           <div

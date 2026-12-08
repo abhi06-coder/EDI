@@ -1593,7 +1593,7 @@ export const BuildingPermissionsPage: React.FC = () => {
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[10500] flex items-center justify-center p-4 bg-forest-slate/75 backdrop-blur-sm overflow-y-auto"
+          className="fixed inset-0 z-[1150] flex items-center justify-center p-4 bg-forest-slate/75 backdrop-blur-sm overflow-y-auto"
           onClick={() => setCertPermit(null)}
         >
           <div

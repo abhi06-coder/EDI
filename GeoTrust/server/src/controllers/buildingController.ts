@@ -11,6 +11,7 @@ import {
   evaluateBuildingDcrRules,
   runAiBandhkamScrutiny,
 } from '../services/bandhkamAiService';
+import { appendLedgerBlock } from '../services/blockchainService';
 
 function generatePermitNumber(): string {
   const year = new Date().getFullYear();
@@ -726,6 +727,34 @@ export const authorityDecisionBuildingPermission = async (
         include: BUILDING_PERMIT_INCLUDE,
       });
 
+      await appendLedgerBlock(
+        {
+          actorId: req.user!.id,
+          actorRole: req.user!.role,
+          eventType:
+            decision === 'COMMENCEMENT_APPROVED'
+              ? 'BANDHKAM_CC_ISSUED'
+              : 'BANDHKAM_REJECTED',
+          entityType: 'BUILDING_PERMISSION',
+          entityId: permit.id,
+          ulpin: saved.property?.ulpin || null,
+          payload: {
+            permitNumber: permit.permitNumber,
+            projectTitle: permit.projectTitle,
+            surveyNumber: permit.property.surveyNumber,
+            decision,
+            proposedFsi: permit.proposedFsi,
+            authorityRemarks: remarksText,
+          },
+          summary: `${
+            decision === 'COMMENCEMENT_APPROVED'
+              ? 'Commencement Certificate (CC) issued'
+              : 'Building Permit rejected'
+          } for ${permit.permitNumber} (Survey ${permit.property.surveyNumber})`,
+        },
+        tx
+      );
+
       await tx.auditLog.create({
         data: {
           userId: req.user!.id,
@@ -914,6 +943,32 @@ export const updateBuildingStage = async (req: AuthRequest, res: Response) => {
               : `Final Occupancy Certificate (OC) granted for ${permit.permitNumber} (${permit.projectTitle})!`,
         },
       });
+
+      await appendLedgerBlock(
+        {
+          actorId: req.user!.id,
+          actorRole: req.user!.role,
+          eventType:
+            action === 'PLINTH_VERIFIED'
+              ? 'BANDHKAM_PLINTH_VERIFIED'
+              : 'BANDHKAM_OC_GRANTED',
+          entityType: 'BUILDING_PERMISSION',
+          entityId: permit.id,
+          ulpin: saved.property?.ulpin || null,
+          payload: {
+            permitNumber: permit.permitNumber,
+            action,
+            surveyNumber: permit.property.surveyNumber,
+            remarks: remarksText,
+          },
+          summary: `${
+            action === 'PLINTH_VERIFIED'
+              ? 'Plinth Inspection Certified'
+              : 'Occupancy Certificate (OC) Granted'
+          } for ${permit.permitNumber} (Survey ${permit.property.surveyNumber})`,
+        },
+        tx
+      );
 
       return saved;
     });

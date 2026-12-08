@@ -9,6 +9,7 @@ import {
   normalizeBoundaryPoints,
 } from '../utils/spatialOverlap';
 import { mintUlpinFromCentroid } from '../utils/ulpin';
+import { appendLedgerBlock } from '../services/blockchainService';
 
 async function loadActiveParcelBoundaries(
   excludePropertyId?: string
@@ -236,7 +237,7 @@ export const addProperty = async (req: AuthRequest, res: Response) => {
       },
     });
 
-    // Audit log
+    // Audit log & Blockchain Ledger block
     await prisma.auditLog.create({
       data: {
         userId: req.user!.id,
@@ -244,6 +245,25 @@ export const addProperty = async (req: AuthRequest, res: Response) => {
         entityType: 'PROPERTY',
         entityId: property.id,
       },
+    });
+
+    await appendLedgerBlock({
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      eventType: 'PROPERTY_REGISTERED',
+      entityType: 'PROPERTY',
+      entityId: property.id,
+      ulpin: property.ulpin,
+      payload: {
+        propertyId: property.id,
+        surveyNumber: property.surveyNumber,
+        district: property.district,
+        state: property.state,
+        area: Number(property.area),
+        areaUnit: property.areaUnit,
+        ulpin: property.ulpin,
+      },
+      summary: `Parcel Survey ${property.surveyNumber} (${property.district}) registered • ULPIN ${property.ulpin}`,
     });
 
     return sendSuccess(res, 'Property added successfully', property, 201);
@@ -722,6 +742,25 @@ export const updatePropertyEncumbrance = async (
           },
         });
       }
+
+      await appendLedgerBlock(
+        {
+          actorId: req.user!.id,
+          actorRole: req.user!.role,
+          eventType: 'ENCUMBRANCE_UPDATED',
+          entityType: 'PROPERTY',
+          entityId: property.id,
+          ulpin: prop.ulpin,
+          payload: {
+            propertyId: property.id,
+            surveyNumber: property.surveyNumber,
+            encumbranceStatus,
+            encumbranceDetails: encDetails,
+          },
+          summary: `Encumbrance status set to ${encumbranceStatus} on Survey ${property.surveyNumber}`,
+        },
+        tx
+      );
 
       return prop;
     });

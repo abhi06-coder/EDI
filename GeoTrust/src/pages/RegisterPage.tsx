@@ -9,6 +9,7 @@ export const RegisterPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
   const [role, setRole] = useState<'USER' | 'VERIFICATION_OFFICER'>('USER');
+  const [assignedRegion, setAssignedRegion] = useState('Pune');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -31,6 +32,8 @@ export const RegisterPage: React.FC = () => {
         password,
         phone: phone || undefined,
         role,
+        assignedRegion:
+          role === 'VERIFICATION_OFFICER' ? assignedRegion : undefined,
       });
 
       if (res.success) {
@@ -184,6 +187,33 @@ export const RegisterPage: React.FC = () => {
                 </button>
               </div>
             </div>
+
+            {role === 'VERIFICATION_OFFICER' && (
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="reg-region"
+                  className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                >
+                  Primary Jurisdiction Region
+                </label>
+                <select
+                  id="reg-region"
+                  value={assignedRegion}
+                  onChange={(e) => setAssignedRegion(e.target.value)}
+                  className="w-full px-gutter-md py-2.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-mint-emerald focus:border-mint-emerald"
+                >
+                  <option value="Pune">Pune</option>
+                  <option value="Nashik">Nashik</option>
+                  <option value="Mumbai">Mumbai</option>
+                  <option value="Thane">Thane</option>
+                  <option value="Nagpur">Nagpur</option>
+                  <option value="Kolhapur">Kolhapur</option>
+                  <option value="Chhatrapati Sambhajinagar">
+                    Chhatrapati Sambhajinagar
+                  </option>
+                </select>
+              </div>
+            )}
 
             <div className="flex flex-col gap-1.5">
               <label

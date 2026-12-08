@@ -4,6 +4,10 @@ import bcrypt from 'bcryptjs';
 import prisma from './config/database';
 import { mintUlpinFromCentroid } from './utils/ulpin';
 import { evaluateBuildingDcrRules } from './services/bandhkamAiService';
+import {
+  appendLedgerBlock,
+  computeSha256Hex,
+} from './services/blockchainService';
 
 function buildSeedPdfBuffer(title: string, subtitle: string, lines: string[]): Buffer {
   const esc = (s: string) =>
@@ -45,6 +49,7 @@ function buildSeedPdfBuffer(title: string, subtitle: string, lines: string[]): B
 
 async function resetDatabaseForCleanSeed() {
   // Clean transactional tables in dependency order so old demo accounts/parcels are wiped cleanly
+  await prisma.ledgerBlock.deleteMany();
   await prisma.buildingPermission.deleteMany();
   await prisma.acquisitionClaim.deleteMany();
   await prisma.applicationDocument.deleteMany();
@@ -98,11 +103,28 @@ async function main() {
       phone: '+91 9000000002',
       passwordHash: officerHash,
       role: 'VERIFICATION_OFFICER',
+      assignedRegion: 'Pune',
       isActive: true,
       isKycVerified: true,
       kycProvider: 'DIGILOCKER_SANDBOX',
       kycVerifiedAt: now,
       kycReferenceHash: makeKycHash('officer@geotrust.gov.in'),
+    },
+  });
+
+  const officerNashik = await prisma.user.create({
+    data: {
+      fullName: 'Meera Deshpande (Nashik Regional Officer)',
+      email: 'officer.nashik@geotrust.gov.in',
+      phone: '+91 9000000003',
+      passwordHash: officerHash,
+      role: 'VERIFICATION_OFFICER',
+      assignedRegion: 'Nashik',
+      isActive: true,
+      isKycVerified: true,
+      kycProvider: 'DIGILOCKER_SANDBOX',
+      kycVerifiedAt: now,
+      kycReferenceHash: makeKycHash('officer.nashik@geotrust.gov.in'),
     },
   });
 
@@ -332,7 +354,7 @@ async function main() {
     ]
   );
 
-  const [rohanDoc1, rohanDoc2, priyaDoc1, priyaPlanDoc, , amitDoc1] = await Promise.all([
+  const [rohanDoc1, rohanDoc2, priyaDoc1, priyaPlanDoc, rohanNaDoc, amitDoc1] = await Promise.all([
     prisma.document.create({
       data: {
         propertyId: rohanParcel.id,
@@ -343,6 +365,7 @@ async function main() {
         mimeType: 'application/pdf',
         fileSize: BigInt(rohanSatbaraPdf.length),
         fileData: rohanSatbaraPdf,
+        fileSha256: computeSha256Hex(rohanSatbaraPdf),
         reviewStatus: 'ACCEPTED',
         reviewRemarks: '7/12 extract matches Mulshi revenue records.',
       },
@@ -357,6 +380,7 @@ async function main() {
         mimeType: 'application/pdf',
         fileSize: BigInt(rohanDeedPdf.length),
         fileData: rohanDeedPdf,
+        fileSha256: computeSha256Hex(rohanDeedPdf),
         reviewStatus: 'ACCEPTED',
         reviewRemarks: 'Registered sale deed verified.',
       },
@@ -371,6 +395,7 @@ async function main() {
         mimeType: 'application/pdf',
         fileSize: BigInt(priyaSatbaraPdf.length),
         fileData: priyaSatbaraPdf,
+        fileSha256: computeSha256Hex(priyaSatbaraPdf),
         reviewStatus: 'ACCEPTED',
       },
     }),
@@ -384,6 +409,7 @@ async function main() {
         mimeType: 'application/pdf',
         fileSize: BigInt(priyaPlanPdf.length),
         fileData: priyaPlanPdf,
+        fileSha256: computeSha256Hex(priyaPlanPdf),
         reviewStatus: 'PENDING',
       },
     }),
@@ -397,6 +423,7 @@ async function main() {
         mimeType: 'application/pdf',
         fileSize: BigInt(rohanNaOrderPdf.length),
         fileData: rohanNaOrderPdf,
+        fileSha256: computeSha256Hex(rohanNaOrderPdf),
         reviewStatus: 'ACCEPTED',
         reviewRemarks: 'Collector NA Order verified.',
       },
@@ -411,6 +438,7 @@ async function main() {
         mimeType: 'application/pdf',
         fileSize: BigInt(amitRecordPdf.length),
         fileData: amitRecordPdf,
+        fileSha256: computeSha256Hex(amitRecordPdf),
         reviewStatus: 'PENDING',
       },
     }),
@@ -561,7 +589,7 @@ async function main() {
     encumbranceStatus: 'CLEAR',
   });
 
-  await prisma.buildingPermission.create({
+  const seededPermit = await prisma.buildingPermission.create({
     data: {
       permitNumber: 'BP-2026-40812',
       propertyId: priyaParcel.id,
@@ -605,9 +633,87 @@ async function main() {
     },
   });
 
+  // Seed initial sequential Permissioned Blockchain Ledger Blocks from Genesis
+  await appendLedgerBlock({
+    actorId: rohan.id,
+    actorRole: 'USER',
+    eventType: 'PROPERTY_REGISTERED',
+    entityType: 'PROPERTY',
+    entityId: rohanParcel.id,
+    ulpin: rohanParcel.ulpin,
+    payload: {
+      surveyNumber: '142/A-1',
+      district: 'Pune',
+      ulpin: rohanParcel.ulpin,
+    },
+    summary: `Genesis parcel Survey 142/A-1 (Pirangut, Pune) anchored • ULPIN ${rohanParcel.ulpin}`,
+  });
+
+  await appendLedgerBlock({
+    actorId: officer.id,
+    actorRole: 'VERIFICATION_OFFICER',
+    eventType: 'DOCUMENT_ACCEPTED',
+    entityType: 'DOCUMENT',
+    entityId: rohanDoc1.id,
+    ulpin: rohanParcel.ulpin,
+    payload: {
+      fileName: rohanDoc1.fileName,
+      fileSha256: rohanDoc1.fileSha256,
+    },
+    summary: `7/12 Extract (${rohanDoc1.fileName}) SHA-256 accepted on Survey 142/A-1`,
+  });
+
+  await appendLedgerBlock({
+    actorId: officer.id,
+    actorRole: 'VERIFICATION_OFFICER',
+    eventType: 'PROPERTY_VERIFICATION_APPROVED',
+    entityType: 'APPLICATION',
+    entityId: rohanParcel.id,
+    ulpin: rohanParcel.ulpin,
+    payload: {
+      applicationNumber: 'GT-2026-10421',
+      surveyNumber: '142/A-1',
+      decision: 'APPROVED',
+      naDocSha256: rohanNaDoc.fileSha256,
+    },
+    summary: `Land verification GT-2026-10421 APPROVED by Officer Rajeshwar Kulkarni`,
+  });
+
+  await appendLedgerBlock({
+    actorId: officer.id,
+    actorRole: 'VERIFICATION_OFFICER',
+    eventType: 'PROPERTY_VERIFICATION_APPROVED',
+    entityType: 'PROPERTY',
+    entityId: priyaParcel.id,
+    ulpin: priyaParcel.ulpin,
+    payload: {
+      applicationNumber: 'GT-2026-10422',
+      surveyNumber: '142/B-2',
+      ulpin: priyaParcel.ulpin,
+    },
+    summary: `Parcel Survey 142/B-2 verified & ULPIN ${priyaParcel.ulpin} minted`,
+  });
+
+  await appendLedgerBlock({
+    actorId: priya.id,
+    actorRole: 'USER',
+    eventType: 'BANDHKAM_SUBMITTED',
+    entityType: 'BUILDING_PERMISSION',
+    entityId: seededPermit.id,
+    ulpin: priyaParcel.ulpin,
+    payload: {
+      permitNumber: seededPermit.permitNumber,
+      proposedFsi: seededPermit.proposedFsi,
+      aiTrustScore: 91,
+    },
+    summary: `Bandhkam application BP-2026-40812 submitted for Survey 142/B-2 (AI Trust 91/100)`,
+  });
+
   console.log('✅ Clean presentation seed applied successfully:');
   console.log('   ADMIN: admin@geotrust.gov.in');
-  console.log('   OFFICER: officer@geotrust.gov.in');
+  console.log(
+    `   OFFICERS: officer@geotrust.gov.in (Pune), ${officerNashik.email} (Nashik)`
+  );
   console.log(
     `   CITIZENS: rohan.deshmukh@citizen.in, priya.kulkarni@citizen.in, amit.patil@citizen.in, ${sneha.email} (Unverified)`
   );

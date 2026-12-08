@@ -25,6 +25,11 @@ import {
   MapSizeInvalidator,
   MapTileLayers,
 } from './PropertyMap';
+import {
+  FlyTarget,
+  MapFlyController,
+  MapLocationSearch,
+} from './MapLocationSearch';
 
 interface AcquisitionMapProps {
   selectionMode: AcquisitionSelectionMode;
@@ -179,6 +184,7 @@ export const AcquisitionMap: React.FC<AcquisitionMapProps> = ({
   const [layerMode, setLayerMode] = useState<MapLayerMode>('satellite');
   const [showLabels, setShowLabels] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [flyTarget, setFlyTarget] = useState<FlyTarget | null>(null);
 
   const isDraggingRef = useRef(false);
   const lastDragEndAtRef = useRef(0);
@@ -258,11 +264,24 @@ export const AcquisitionMap: React.FC<AcquisitionMapProps> = ({
       : [18.5204, 73.8567];
 
   return (
+    <div className="flex flex-col gap-2 w-full">
+      {!isFullscreen && (
+        <MapLocationSearch
+          onSelectLocation={(loc) =>
+            setFlyTarget({
+              lat: loc.lat,
+              lng: loc.lng,
+              zoom: loc.zoom,
+              nonce: Date.now(),
+            })
+          }
+        />
+      )}
     <div
       style={isFullscreen ? { height: '100vh', width: '100vw' } : { height }}
       className={`${
         isFullscreen
-          ? 'fixed inset-0 z-[9999] w-screen h-screen rounded-none border-0'
+          ? 'geotrust-map-fullscreen fixed inset-0 z-[1040] w-screen h-screen rounded-none border-0'
           : 'relative w-full rounded-xl border border-light-outline dark:border-dark-outline shadow-inner'
       } overflow-hidden bg-soft-sage/40 dark:bg-dark-surface ${
         layerMode === 'satellite' ? 'map-satellite-mode' : 'map-street-mode'
@@ -273,13 +292,14 @@ export const AcquisitionMap: React.FC<AcquisitionMapProps> = ({
         onChange={setLayerMode}
         showLabels={showLabels}
         onToggleLabels={() => setShowLabels((p) => !p)}
+        isFullscreen={isFullscreen}
       />
 
       {isFullscreen && (
         <div
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
-          className="absolute top-14 left-3 sm:top-3 sm:left-14 z-[1000] flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-full bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline shadow-lg"
+          className="absolute top-14 left-3 sm:top-3 sm:left-14 z-[1050] flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-full bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline shadow-lg"
         >
           <span className="font-mono text-xs text-light-on-surface dark:text-dark-on-surface tabular-nums">
             {selectionMode === 'POLYGON'
@@ -314,7 +334,9 @@ export const AcquisitionMap: React.FC<AcquisitionMapProps> = ({
 
       <div
         onClick={(e) => e.stopPropagation()}
-        className="absolute bottom-6 left-3 z-[1000] hidden sm:flex flex-wrap items-center gap-3 px-3 py-1.5 rounded-full bg-light-surface-container/90 dark:bg-dark-surface-container/90 backdrop-blur-md border border-light-outline dark:border-dark-outline text-[11px] font-label text-light-on-surface dark:text-dark-on-surface shadow-md"
+        className={`absolute bottom-6 left-3 ${
+          isFullscreen ? 'z-[1050]' : 'z-[400]'
+        } hidden sm:flex flex-wrap items-center gap-3 px-3 py-1.5 rounded-full bg-light-surface-container/90 dark:bg-dark-surface-container/90 backdrop-blur-md border border-light-outline dark:border-dark-outline text-[11px] font-label text-light-on-surface dark:text-dark-on-surface shadow-md`}
       >
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-sm bg-[#10B981]/50 border border-[#10B981]" />
@@ -336,6 +358,7 @@ export const AcquisitionMap: React.FC<AcquisitionMapProps> = ({
         scrollWheelZoom={true}
         style={{ height: '100%', width: '100%' }}
       >
+        <MapFlyController target={flyTarget} />
         <MapSizeInvalidator isFullscreen={isFullscreen} />
         <MapTileLayers mode={layerMode} showLabels={showLabels} />
         <ClickBridge
@@ -506,6 +529,7 @@ export const AcquisitionMap: React.FC<AcquisitionMapProps> = ({
           </Marker>
         ))}
       </MapContainer>
+    </div>
     </div>
   );
 };

@@ -17,6 +17,8 @@ export const ProfilePage: React.FC = () => {
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [regionInput, setRegionInput] = useState(user?.assignedRegion || 'Pune');
+  const [savingRegion, setSavingRegion] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -26,6 +28,7 @@ export const ProfilePage: React.FC = () => {
         if (active && res.success && res.data) {
           updateUser(res.data);
           setVerifiedName(res.data.fullName || '');
+          setRegionInput(res.data.assignedRegion || 'Pune');
         }
       })
       .catch(() => {})
@@ -92,6 +95,29 @@ export const ProfilePage: React.FC = () => {
       setError(err.response?.data?.message || 'DigiLocker verification failed.');
     } finally {
       setVerifying(false);
+    }
+  };
+
+  const handleSaveRegion = async () => {
+    setSavingRegion(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await authService.updateMyProfile({
+        assignedRegion: regionInput,
+      });
+      if (res.success && res.data) {
+        updateUser(res.data);
+        setSuccessMsg(
+          `Jurisdiction region updated to ${res.data.assignedRegion || 'All Regions'}.`
+        );
+      }
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.message || 'Failed to update jurisdiction region.'
+      );
+    } finally {
+      setSavingRegion(false);
     }
   };
 
@@ -171,6 +197,38 @@ export const ProfilePage: React.FC = () => {
                 {user?.role}
               </span>
             </div>
+            {(user?.role === 'VERIFICATION_OFFICER' || user?.role === 'ADMIN') && (
+              <div className="pt-2 border-t border-light-outline dark:border-dark-outline">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block mb-1.5">
+                  Primary Jurisdiction Region
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={regionInput}
+                    onChange={(e) => setRegionInput(e.target.value)}
+                    className="flex-1 px-3 py-1.5 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant text-xs"
+                  >
+                    <option value="Pune">Pune</option>
+                    <option value="Nashik">Nashik</option>
+                    <option value="Mumbai">Mumbai</option>
+                    <option value="Thane">Thane</option>
+                    <option value="Nagpur">Nagpur</option>
+                    <option value="Kolhapur">Kolhapur</option>
+                    <option value="Chhatrapati Sambhajinagar">
+                      Chhatrapati Sambhajinagar
+                    </option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={savingRegion}
+                    onClick={handleSaveRegion}
+                    className="px-3.5 py-1.5 rounded-full bg-forest-slate dark:bg-luminous-mint text-on-forest-slate dark:text-on-luminous-mint font-label text-xs font-semibold disabled:opacity-50"
+                  >
+                    {savingRegion ? 'Saving...' : 'Save Region'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
@@ -238,7 +296,7 @@ export const ProfilePage: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-labelledby="digilocker-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-forest-slate/70 backdrop-blur-sm"
+          className="fixed inset-0 z-[1150] flex items-center justify-center p-4 bg-forest-slate/70 backdrop-blur-sm"
           onClick={() => !verifying && setShowKycModal(false)}
         >
           <div
