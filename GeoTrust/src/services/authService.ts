@@ -1,5 +1,5 @@
 import api from './api';
-import { ApiResponse, User } from '../types';
+import { ApiResponse, Role, User } from '../types';
 
 export const authService = {
   async register(data: {
@@ -14,7 +14,7 @@ export const authService = {
     return res.data;
   },
 
-  async login(data: { email: string; password: string }) {
+  async login(data: { email: string; password: string; expectedRole?: Role }) {
     const res = await api.post<ApiResponse<{ user: User; accessToken: string }>>('/auth/login', data);
     return res.data;
   },
@@ -37,6 +37,9 @@ export const authService = {
     fullName?: string;
     phone?: string | null;
     assignedRegion?: string | null;
+    designation?: string | null;
+    employeeBadgeId?: string | null;
+    officeAddress?: string | null;
   }) {
     const res = await api.patch<ApiResponse<User>>('/auth/me', data);
     return res.data;

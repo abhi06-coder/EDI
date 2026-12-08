@@ -15,6 +15,7 @@ export const acquisitionService = {
     selectionMode: AcquisitionSelectionMode;
     geometryInput: RoadWaypoint[];
     widthMeters?: number | null;
+    targetPropertyId?: string;
     ratePerSqm: number;
     multiplierFactor: number;
     solatiumPercent: number;
@@ -30,6 +31,7 @@ export const acquisitionService = {
     selectionMode: AcquisitionSelectionMode;
     geometryInput: RoadWaypoint[];
     widthMeters?: number | null;
+    targetPropertyId?: string;
     ratePerSqm: number;
     multiplierFactor: number;
     solatiumPercent: number;
@@ -95,7 +97,13 @@ export const acquisitionService = {
     acquisitionId: string,
     payload: {
       propertyId: string;
-      claimType: 'COMPENSATION_ACCEPTANCE' | 'OBJECTION_ENHANCEMENT';
+      claimType:
+        | 'BANK_KYC_AND_PAYOUT'
+        | 'COMPENSATION_ACCEPTANCE'
+        | 'AREA_MEASUREMENT_OBJECTION'
+        | 'STRUCTURE_WELL_BONUS'
+        | 'RATE_REVISION_CLAIM'
+        | 'OBJECTION_ENHANCEMENT';
       bankAccountMasked?: string;
       ifscCode?: string;
       remarks?: string;
@@ -108,7 +116,12 @@ export const acquisitionService = {
   async resolveClaim(
     claimId: string,
     payload: {
-      payoutStatus: 'APPROVED_FOR_DISBURSAL' | 'DISBURSED' | 'DISPUTED';
+      payoutStatus:
+        | 'APPROVED_FOR_PAYOUT'
+        | 'DISBURSED_UTR'
+        | 'APPROVED_FOR_DISBURSAL'
+        | 'DISBURSED'
+        | 'DISPUTED';
       bonusStructureInr?: number;
       utrNumber?: string;
       officerResolution?: string;

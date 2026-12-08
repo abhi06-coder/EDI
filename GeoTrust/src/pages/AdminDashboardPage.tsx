@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
 import { applicationService } from '../services/applicationService';
@@ -8,6 +9,8 @@ import {
   Application,
   DocumentItem,
   RecommendedOfficerCandidate,
+  SanctionedRegistryRecord,
+  SanctionedRegistryResponse,
   User,
 } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -57,6 +60,11 @@ export const AdminDashboardPage: React.FC = () => {
   const [assigningId, setAssigningId] = useState<string | null>(null);
   const [assignToast, setAssignToast] = useState<string | null>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [sanctionsData, setSanctionsData] =
+    useState<SanctionedRegistryResponse | null>(null);
+  const [sanctionFilter, setSanctionFilter] = useState<
+    'ALL' | 'BANDHKAM' | 'GOVT' | 'NA'
+  >('ALL');
   const [loading, setLoading] = useState(true);
 
   // Admin Application Inspection & AI Regional Matching State
@@ -86,14 +94,17 @@ export const AdminDashboardPage: React.FC = () => {
 
   const fetchAdminData = async () => {
     try {
-      const [reportsRes, logsRes, appsRes, usersRes] = await Promise.all([
-        api.get('/admin/reports'),
-        api.get('/admin/audit-logs'),
-        applicationService.getApplications(undefined, 1, 50),
-        api.get('/admin/users'),
-      ]);
+      const [reportsRes, logsRes, appsRes, usersRes, sanctionsRes] =
+        await Promise.all([
+          api.get('/admin/reports'),
+          api.get('/admin/audit-logs'),
+          applicationService.getApplications(undefined, 1, 50),
+          api.get('/admin/users'),
+          api.get('/admin/sanctions'),
+        ]);
       if (reportsRes.data.data) setReports(reportsRes.data.data);
       if (logsRes.data.data) setAuditLogs(logsRes.data.data);
+      if (sanctionsRes.data?.data) setSanctionsData(sanctionsRes.data.data);
       if (appsRes.data) {
         setApplications(appsRes.data);
         const initial: Record<string, string> = {};
@@ -306,6 +317,10 @@ export const AdminDashboardPage: React.FC = () => {
   };
 
   if (loading) return <LoadingSpinner message="Loading admin analytics..." />;
+
+  const filteredSanctions: SanctionedRegistryRecord[] = (
+    sanctionsData?.sanctions || []
+  ).filter((s) => sanctionFilter === 'ALL' || s.category === sanctionFilter);
 
   return (
     <div className="flex flex-col gap-gutter-lg">
@@ -559,6 +574,173 @@ export const AdminDashboardPage: React.FC = () => {
         )}
       </section>
 
+      {/* Sanctioned Registry Column & Filters */}
+      <section className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-[0_8px_24px_-8px_rgba(15,41,46,0.06)] dark:shadow-none p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-md">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
+              Sanctioned Registry ({filteredSanctions.length})
+            </h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Unified ledger of sanctioned Bandhkam permits, published Government Awards, and Non-Agricultural (NA) plots
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter sanctions">
+            {(
+              [
+                {
+                  key: 'ALL',
+                  label: `All Sanctions (${sanctionsData?.counts.ALL ?? 0})`,
+                },
+                {
+                  key: 'BANDHKAM',
+                  label: `Bandhkam Sanctions (${sanctionsData?.counts.BANDHKAM ?? 0})`,
+                },
+                {
+                  key: 'GOVT',
+                  label: `Govt Sanctions (${sanctionsData?.counts.GOVT ?? 0})`,
+                },
+                {
+                  key: 'NA',
+                  label: `NA Sanctions (${sanctionsData?.counts.NA ?? 0})`,
+                },
+              ] as const
+            ).map((btn) => (
+              <button
+                key={btn.key}
+                type="button"
+                aria-pressed={sanctionFilter === btn.key}
+                onClick={() => setSanctionFilter(btn.key)}
+                className={`px-3.5 py-1.5 rounded-full font-label text-xs transition-colors ${
+                  sanctionFilter === btn.key
+                    ? 'bg-forest-slate dark:bg-luminous-mint text-on-forest-slate dark:text-on-luminous-mint'
+                    : 'bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant hover:border-mint-emerald'
+                }`}
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {filteredSanctions.length === 0 ? (
+          <p className="py-6 text-center text-xs text-light-on-surface-variant">
+            No sanctioned records found for this category yet.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[820px]">
+              <thead>
+                <tr className="border-b border-light-outline dark:border-dark-outline">
+                  <th className="py-2.5 pr-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                    Reference / ULPIN
+                  </th>
+                  <th className="py-2.5 px-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                    Project / Parcel
+                  </th>
+                  <th className="py-2.5 px-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                    Applicant / Authority
+                  </th>
+                  <th className="py-2.5 px-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                    Sanction Category
+                  </th>
+                  <th className="py-2.5 px-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                    Status &amp; Date
+                  </th>
+                  <th className="py-2.5 pl-3 text-right font-label text-label-sm uppercase text-light-on-surface-variant">
+                    Quick Inspect
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-light-outline dark:divide-dark-outline text-xs">
+                {filteredSanctions.map((item) => (
+                  <tr
+                    key={`${item.category}-${item.id}`}
+                    className="hover:bg-light-surface/70 dark:hover:bg-dark-surface/50"
+                  >
+                    <td className="py-3 pr-3 font-mono whitespace-nowrap">
+                      <span className="font-bold block">{item.reference}</span>
+                      {item.ulpin && (
+                        <span className="text-[11px] text-deep-emerald dark:text-luminous-mint">
+                          ULPIN: {item.ulpin}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-3">
+                      <span className="font-semibold block">{item.title}</span>
+                      <span className="text-[11px] text-light-on-surface-variant">
+                        {item.subtitle}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      {item.applicantOrAuthority}
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full font-mono text-[11px] font-semibold border ${
+                          item.category === 'BANDHKAM'
+                            ? 'bg-soft-sage text-on-soft-sage border-mint-emerald/30'
+                            : item.category === 'GOVT'
+                            ? 'bg-soft-indigo text-on-soft-indigo border-on-soft-indigo/25'
+                            : 'bg-warm-sand text-on-warm-sand border-warm-gold/40'
+                        }`}
+                      >
+                        {item.category === 'BANDHKAM'
+                          ? 'Bandhkam Sanction'
+                          : item.category === 'GOVT'
+                          ? 'Govt Sanction'
+                          : 'NA Sanction'}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <div className="flex flex-col items-start gap-1">
+                        <StatusBadge status={item.status} />
+                        <span className="font-mono text-[10px] text-light-on-surface-variant">
+                          {new Date(item.sanctionedAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-3 pl-3 text-right whitespace-nowrap">
+                      {item.category === 'BANDHKAM' ? (
+                        <Link
+                          to="/building-permissions"
+                          className="px-3 py-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant font-label hover:border-mint-emerald"
+                        >
+                          Open Sanction
+                        </Link>
+                      ) : item.category === 'GOVT' ? (
+                        <Link
+                          to="/acquisitions"
+                          className="px-3 py-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant font-label hover:border-mint-emerald"
+                        >
+                          View Award
+                        </Link>
+                      ) : item.applicationId ? (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenInspect(item.applicationId!)}
+                          className="px-3 py-1 rounded-full bg-soft-sage/75 dark:bg-luminous-mint/15 border border-mint-emerald/35 text-on-soft-sage dark:text-luminous-mint font-label"
+                        >
+                          Inspect NA
+                        </button>
+                      ) : (
+                        <Link
+                          to={`/verify-land?q=${encodeURIComponent(item.ulpin || item.reference)}`}
+                          className="px-3 py-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant font-label"
+                        >
+                          Public Card
+                        </Link>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
       {/* Security Audit Logs Table */}
       <section
         id="audit-trails"
@@ -801,8 +983,10 @@ export const AdminDashboardPage: React.FC = () => {
                               key={ad.document.id}
                               className="flex flex-wrap items-center justify-between gap-1.5 p-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline"
                             >
-                              <span className="font-mono truncate max-w-[170px]">
-                                {ad.document.fileName}
+                              <span className="font-mono truncate max-w-[170px]" title={ad.document.note || ad.document.fileName}>
+                                {ad.document.customLabel
+                                  ? `${ad.document.customLabel} (${ad.document.fileName})`
+                                  : ad.document.fileName}
                               </span>
                               <div className="flex items-center gap-1">
                                 <StatusBadge status={ad.document.reviewStatus} />
@@ -959,6 +1143,8 @@ export const AdminDashboardPage: React.FC = () => {
         documentId={viewingDoc?.id || null}
         fileName={viewingDoc?.fileName}
         mimeType={viewingDoc?.mimeType}
+        customLabel={viewingDoc?.customLabel}
+        note={viewingDoc?.note}
         onClose={handleCloseDocModal}
       />
     </div>

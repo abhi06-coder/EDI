@@ -39,6 +39,9 @@ export interface User {
   kycProvider?: string | null;
   kycVerifiedAt?: string | null;
   assignedRegion?: string | null;
+  designation?: string | null;
+  employeeBadgeId?: string | null;
+  officeAddress?: string | null;
   createdAt?: string;
 }
 
@@ -104,6 +107,7 @@ export interface Property {
     applicationNumber: string;
     status: ApplicationStatus;
   }[];
+  acquisitionClaims?: AcquisitionClaim[];
   createdAt: string;
   updatedAt: string;
   documents?: DocumentItem[];
@@ -143,6 +147,8 @@ export interface DocumentItem {
   fileName: string;
   mimeType: string;
   fileSha256?: string | null;
+  customLabel?: string | null;
+  note?: string | null;
   reviewStatus: DocumentReviewStatus;
   reviewRemarks?: string | null;
   uploadedAt: string;
@@ -443,12 +449,19 @@ export interface AcquisitionClaim {
   ifscCode?: string | null;
   payoutStatus:
     | 'PENDING_REVIEW'
+    | 'APPROVED_FOR_PAYOUT'
+    | 'DISBURSED_UTR'
     | 'APPROVED_FOR_DISBURSAL'
     | 'DISBURSED'
     | 'DISPUTED'
     | string;
   utrNumber?: string | null;
   officerResolution?: string | null;
+  acquisition?: {
+    id: string;
+    projectName: string;
+    status: string;
+  } | null;
   createdAt: string;
   updatedAt: string;
   property?: {
@@ -697,4 +710,29 @@ export interface UserActivityResponse {
     details?: Record<string, unknown> | null;
     createdAt: string;
   }>;
+}
+
+export interface SanctionedRegistryRecord {
+  id: string;
+  category: 'BANDHKAM' | 'GOVT' | 'NA';
+  reference: string;
+  ulpin?: string | null;
+  title: string;
+  subtitle: string;
+  applicantOrAuthority: string;
+  status: string;
+  sanctionedAt: string;
+  propertyId?: string | null;
+  applicationId?: string | null;
+  permitNumber?: string | null;
+}
+
+export interface SanctionedRegistryResponse {
+  counts: {
+    ALL: number;
+    BANDHKAM: number;
+    GOVT: number;
+    NA: number;
+  };
+  sanctions: SanctionedRegistryRecord[];
 }

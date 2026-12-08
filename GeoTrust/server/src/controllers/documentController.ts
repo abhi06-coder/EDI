@@ -14,10 +14,17 @@ export const uploadDocument = async (req: AuthRequest, res: Response) => {
     return sendError(res, 'No file uploaded or file type/size is invalid', 400);
   }
 
-  const { propertyId, documentType } = req.body;
+  const { propertyId, documentType, customLabel, note } = req.body;
 
   try {
     const fileSha256 = computeSha256Hex(req.file.buffer);
+    const trimmedLabel =
+      typeof customLabel === 'string' && customLabel.trim()
+        ? customLabel.trim().slice(0, 160)
+        : null;
+    const trimmedNote =
+      typeof note === 'string' && note.trim() ? note.trim() : null;
+
     const document = await prisma.document.create({
       data: {
         propertyId: propertyId || null,
@@ -29,6 +36,8 @@ export const uploadDocument = async (req: AuthRequest, res: Response) => {
         fileSize: BigInt(req.file.size),
         fileData: req.file.buffer,
         fileSha256,
+        customLabel: trimmedLabel,
+        note: trimmedNote,
         reviewStatus: 'PENDING',
       },
     });
@@ -41,6 +50,8 @@ export const uploadDocument = async (req: AuthRequest, res: Response) => {
         fileName: document.fileName,
         documentType: document.documentType,
         fileSha256: document.fileSha256,
+        customLabel: document.customLabel,
+        note: document.note,
         reviewStatus: document.reviewStatus,
         uploadedAt: document.uploadedAt,
       },
@@ -67,6 +78,9 @@ export const getDocumentById = async (req: AuthRequest, res: Response) => {
       id: doc.id,
       fileName: doc.fileName,
       documentType: doc.documentType,
+      fileSha256: doc.fileSha256,
+      customLabel: doc.customLabel,
+      note: doc.note,
       reviewStatus: doc.reviewStatus,
       reviewRemarks: doc.reviewRemarks,
       mimeType: doc.mimeType,
@@ -245,6 +259,8 @@ export const reviewDocument = async (req: AuthRequest, res: Response) => {
         documentType: true,
         mimeType: true,
         fileSha256: true,
+        customLabel: true,
+        note: true,
         reviewStatus: true,
         reviewRemarks: true,
         uploadedAt: true,

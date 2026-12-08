@@ -6,6 +6,8 @@ interface DocumentViewerModalProps {
   documentId: string | null;
   fileName?: string;
   mimeType?: string;
+  customLabel?: string | null;
+  note?: string | null;
   onClose: () => void;
 }
 
@@ -13,6 +15,8 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
   documentId,
   fileName = 'Document',
   mimeType,
+  customLabel,
+  note,
   onClose,
 }) => {
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
@@ -124,10 +128,11 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
                 id="doc-viewer-title"
                 className="font-mono text-sm font-semibold text-light-on-surface dark:text-dark-on-surface truncate"
               >
-                {fileName}
+                {customLabel ? `${customLabel} (${fileName})` : fileName}
               </h3>
               <p className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {resolvedMime || 'Loading file metadata...'}
+                {note ? ` • Note: ${note}` : ''}
               </p>
             </div>
           </div>

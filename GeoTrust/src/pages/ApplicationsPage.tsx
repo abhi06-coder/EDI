@@ -22,6 +22,8 @@ interface QueuedUpload {
   localId: string;
   file: File;
   documentType: DocumentType;
+  customLabel: string;
+  note: string;
 }
 
 const NECESSARY_DOC_SLOTS: {
@@ -133,6 +135,8 @@ export const ApplicationsPage: React.FC = () => {
         localId: `${Date.now()}-${Math.random()}`,
         file: f,
         documentType: type,
+        customLabel: '',
+        note: '',
       });
     }
     if (valid.length > 0) {
@@ -146,7 +150,13 @@ export const ApplicationsPage: React.FC = () => {
       const withoutType = prev.filter((q) => q.documentType !== type);
       return [
         ...withoutType,
-        { localId: `${Date.now()}-${Math.random()}`, file, documentType: type },
+        {
+          localId: `${Date.now()}-${Math.random()}`,
+          file,
+          documentType: type,
+          customLabel: '',
+          note: '',
+        },
       ];
     });
   };
@@ -172,7 +182,9 @@ export const ApplicationsPage: React.FC = () => {
           const uploadRes = await documentService.uploadDocument(
             item.file,
             item.documentType,
-            selectedPropertyId
+            selectedPropertyId,
+            item.customLabel,
+            item.note
           );
           return uploadRes.data?.id;
         })
@@ -494,10 +506,27 @@ export const ApplicationsPage: React.FC = () => {
                         </div>
 
                         {matched ? (
-                          <p className="text-[11px] font-medium text-deep-emerald dark:text-luminous-mint truncate">
-                            Attached: {matched.file.name} (
-                            {(matched.file.size / 1024).toFixed(0)} KB)
-                          </p>
+                          <div className="flex flex-col gap-1.5">
+                            <p className="text-[11px] font-medium text-deep-emerald dark:text-luminous-mint truncate">
+                              Attached: {matched.file.name} (
+                              {(matched.file.size / 1024).toFixed(0)} KB)
+                            </p>
+                            <input
+                              type="text"
+                              value={matched.customLabel}
+                              onChange={(e) =>
+                                setQueuedUploads((prev) =>
+                                  prev.map((q) =>
+                                    q.localId === matched.localId
+                                      ? { ...q, customLabel: e.target.value }
+                                      : q
+                                  )
+                                )
+                              }
+                              placeholder="Document Label / Note (e.g. Mutated 7/12 Extract)"
+                              className="w-full px-2 py-1 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant text-[11px]"
+                            />
+                          </div>
                         ) : (
                           <div className="flex items-center gap-2">
                             <label className="cursor-pointer px-2.5 py-1 rounded-full bg-forest-slate text-on-forest-slate dark:bg-luminous-mint dark:text-on-luminous-mint font-label text-[11px]">
@@ -580,43 +609,60 @@ export const ApplicationsPage: React.FC = () => {
                       .map((item) => (
                         <div
                           key={item.localId}
-                          className="flex items-center justify-between bg-light-surface-container dark:bg-dark-surface-container px-2.5 py-1.5 rounded border border-light-outline dark:border-dark-outline text-xs"
+                          className="flex flex-col gap-1.5 bg-light-surface-container dark:bg-dark-surface-container px-2.5 py-2 rounded border border-light-outline dark:border-dark-outline text-xs"
                         >
-                          <span className="truncate font-medium text-light-on-surface dark:text-dark-on-surface">
-                            {item.file.name}
-                          </span>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <select
-                              value={item.documentType}
-                              onChange={(e) =>
-                                setQueuedUploads((prev) =>
-                                  prev.map((q) =>
-                                    q.localId === item.localId
-                                      ? { ...q, documentType: e.target.value as DocumentType }
-                                      : q
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate font-medium text-light-on-surface dark:text-dark-on-surface">
+                              {item.file.name}
+                            </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <select
+                                value={item.documentType}
+                                onChange={(e) =>
+                                  setQueuedUploads((prev) =>
+                                    prev.map((q) =>
+                                      q.localId === item.localId
+                                        ? { ...q, documentType: e.target.value as DocumentType }
+                                        : q
+                                    )
                                   )
-                                )
-                              }
-                              className="border border-light-outline-variant dark:border-dark-outline-variant rounded px-1.5 py-0.5 text-[11px] bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface"
-                            >
-                              <option value="OTHER">Other</option>
-                              <option value="PROPERTY_RECORD">Property Record</option>
-                              <option value="OWNERSHIP_DOCUMENT">Ownership Doc</option>
-                              <option value="TAX_RECEIPT">Tax Receipt</option>
-                              <option value="SURVEY_MAP">Survey Map</option>
-                            </select>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setQueuedUploads((prev) =>
-                                  prev.filter((q) => q.localId !== item.localId)
-                                )
-                              }
-                              className="text-on-soft-coral dark:text-soft-coral font-bold"
-                            >
-                              &times;
-                            </button>
+                                }
+                                className="border border-light-outline-variant dark:border-dark-outline-variant rounded px-1.5 py-0.5 text-[11px] bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface"
+                              >
+                                <option value="OTHER">Other</option>
+                                <option value="PROPERTY_RECORD">Property Record</option>
+                                <option value="OWNERSHIP_DOCUMENT">Ownership Doc</option>
+                                <option value="TAX_RECEIPT">Tax Receipt</option>
+                                <option value="SURVEY_MAP">Survey Map</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setQueuedUploads((prev) =>
+                                    prev.filter((q) => q.localId !== item.localId)
+                                  )
+                                }
+                                className="text-on-soft-coral dark:text-soft-coral font-bold"
+                              >
+                                &times;
+                              </button>
+                            </div>
                           </div>
+                          <input
+                            type="text"
+                            value={item.customLabel}
+                            onChange={(e) =>
+                              setQueuedUploads((prev) =>
+                                prev.map((q) =>
+                                  q.localId === item.localId
+                                    ? { ...q, customLabel: e.target.value }
+                                    : q
+                                )
+                              )
+                            }
+                            placeholder="Document Label / Note (optional)"
+                            className="w-full px-2 py-1 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant text-[11px]"
+                          />
                         </div>
                       ))}
                   </div>
@@ -642,7 +688,9 @@ export const ApplicationsPage: React.FC = () => {
                             onChange={() => toggleExistingDoc(doc.id)}
                             className="rounded border-light-outline-variant text-mint-emerald focus:ring-mint-emerald"
                           />
-                          <span className="font-medium truncate">{doc.fileName}</span>
+                          <span className="font-medium truncate">
+                            {doc.customLabel ? `${doc.customLabel} (${doc.fileName})` : doc.fileName}
+                          </span>
                           <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
                             ({doc.documentType})
                           </span>
@@ -698,6 +746,8 @@ export const ApplicationsPage: React.FC = () => {
         documentId={viewingDoc?.id || null}
         fileName={viewingDoc?.fileName}
         mimeType={viewingDoc?.mimeType}
+        customLabel={viewingDoc?.customLabel}
+        note={viewingDoc?.note}
         onClose={() => setViewingDoc(null)}
       />
     </div>

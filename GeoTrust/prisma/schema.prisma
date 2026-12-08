@@ -63,6 +63,9 @@ model User {
   kycVerifiedAt    DateTime? @db.Timestamptz
   kycReferenceHash String?   @db.VarChar(128)
   assignedRegion   String?   @db.VarChar(80)
+  designation      String?   @db.VarChar(120)
+  employeeBadgeId  String?   @db.VarChar(60)
+  officeAddress    String?
   createdAt        DateTime  @default(now()) @db.Timestamptz
   updatedAt        DateTime  @updatedAt @db.Timestamptz
 
@@ -170,6 +173,8 @@ model Document {
   fileSize     BigInt
   fileData     Bytes?
   fileSha256   String?              @db.VarChar(64)
+  customLabel  String?              @db.VarChar(160)
+  note         String?
   uploadedAt    DateTime             @default(now()) @db.Timestamptz
   reviewStatus  DocumentReviewStatus @default(PENDING)
   reviewRemarks String?

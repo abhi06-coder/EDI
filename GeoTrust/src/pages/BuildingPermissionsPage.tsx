@@ -321,7 +321,7 @@ export const BuildingPermissionsPage: React.FC = () => {
   const [solarRooftop, setSolarRooftop] = useState(true);
   const [sewageTreatment, setSewageTreatment] = useState(false);
   const [queuedFiles, setQueuedFiles] = useState<
-    { file: File; docType: DocumentType }[]
+    { file: File; docType: DocumentType; customLabel: string; note: string }[]
   >([]);
 
   const [preCheck, setPreCheck] = useState<BuildingPreCheckResult | null>(null);
@@ -387,7 +387,9 @@ export const BuildingPermissionsPage: React.FC = () => {
         const res = await documentService.uploadDocument(
           q.file,
           q.docType,
-          targetPropertyId
+          targetPropertyId,
+          q.customLabel,
+          q.note
         );
         return res.data?.id;
       })
@@ -1071,6 +1073,8 @@ export const BuildingPermissionsPage: React.FC = () => {
                         const added = Array.from(e.target.files).map((file) => ({
                           file,
                           docType: 'BUILDING_PLAN' as DocumentType,
+                          customLabel: '',
+                          note: '',
                         }));
                         setQueuedFiles((prev) => [...prev, ...added]);
                       }
@@ -1083,42 +1087,58 @@ export const BuildingPermissionsPage: React.FC = () => {
                     {queuedFiles.map((item, idx) => (
                       <div
                         key={`${item.file.name}-${idx}`}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline text-xs"
+                        className="flex flex-col gap-1.5 px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline text-xs"
                       >
-                        <span className="font-mono truncate">{item.file.name}</span>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <select
-                            value={item.docType}
-                            onChange={(e) => {
-                              const nextType = e.target.value as DocumentType;
-                              setQueuedFiles((prev) =>
-                                prev.map((f, i) =>
-                                  i === idx ? { ...f, docType: nextType } : f
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono truncate">{item.file.name}</span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <select
+                              value={item.docType}
+                              onChange={(e) => {
+                                const nextType = e.target.value as DocumentType;
+                                setQueuedFiles((prev) =>
+                                  prev.map((f, i) =>
+                                    i === idx ? { ...f, docType: nextType } : f
+                                  )
+                                );
+                              }}
+                              className="px-2 py-1 rounded border border-light-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-[11px]"
+                            >
+                              <option value="BUILDING_PLAN">Building Plan PDF</option>
+                              <option value="PROPERTY_RECORD">7/12 Extract</option>
+                              <option value="NA_ORDER">Collector NA Order</option>
+                              <option value="STRUCTURAL_CERTIFICATE">
+                                Structural Stability Cert
+                              </option>
+                              <option value="OTHER">Other</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setQueuedFiles((prev) =>
+                                  prev.filter((_, i) => i !== idx)
                                 )
-                              );
-                            }}
-                            className="px-2 py-1 rounded border border-light-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-[11px]"
-                          >
-                            <option value="BUILDING_PLAN">Building Plan PDF</option>
-                            <option value="PROPERTY_RECORD">7/12 Extract</option>
-                            <option value="NA_ORDER">Collector NA Order</option>
-                            <option value="STRUCTURAL_CERTIFICATE">
-                              Structural Stability Cert
-                            </option>
-                            <option value="OTHER">Other</option>
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setQueuedFiles((prev) =>
-                                prev.filter((_, i) => i !== idx)
-                              )
-                            }
-                            className="text-on-soft-coral font-bold px-1"
-                          >
-                            &times;
-                          </button>
+                              }
+                              className="text-on-soft-coral font-bold px-1"
+                            >
+                              &times;
+                            </button>
+                          </div>
                         </div>
+                        <input
+                          type="text"
+                          value={item.customLabel}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setQueuedFiles((prev) =>
+                              prev.map((f, i) =>
+                                i === idx ? { ...f, customLabel: val } : f
+                              )
+                            );
+                          }}
+                          placeholder="Document Label / Note (e.g., Approved Layout Sketch)"
+                          className="w-full px-2.5 py-1 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant text-[11px]"
+                        />
                       </div>
                     ))}
                   </div>
@@ -1337,8 +1357,8 @@ export const BuildingPermissionsPage: React.FC = () => {
                           key={doc.id}
                           className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline px-3 py-2 flex items-center gap-2 text-xs"
                         >
-                          <span className="font-mono max-w-[180px] truncate">
-                            {doc.fileName}
+                          <span className="font-mono max-w-[200px] truncate" title={doc.note || doc.fileName}>
+                            {doc.customLabel ? `${doc.customLabel} (${doc.fileName})` : doc.fileName}
                           </span>
                           <StatusBadge status={doc.reviewStatus} />
                           <button
@@ -1585,6 +1605,8 @@ export const BuildingPermissionsPage: React.FC = () => {
         documentId={viewingDoc?.id || null}
         fileName={viewingDoc?.fileName}
         mimeType={viewingDoc?.mimeType}
+        customLabel={viewingDoc?.customLabel}
+        note={viewingDoc?.note}
         onClose={handleCloseDocModal}
       />
 

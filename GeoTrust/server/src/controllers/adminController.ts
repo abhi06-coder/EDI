@@ -573,3 +573,142 @@ export const getUserActivity = async (req: AuthRequest, res: Response) => {
     return sendError(res, 'Failed to retrieve user activity', 500);
   }
 };
+
+export const getSanctions = async (_req: AuthRequest, res: Response) => {
+  try {
+    const [bandhkamPermits, govtAwards, properties] = await Promise.all([
+      prisma.buildingPermission.findMany({
+        where: {
+          status: {
+            in: [
+              'COMMENCEMENT_APPROVED',
+              'PLINTH_VERIFIED',
+              'OCCUPANCY_GRANTED',
+            ],
+          },
+        },
+        orderBy: { updatedAt: 'desc' },
+        include: {
+          property: {
+            select: { id: true, surveyNumber: true, ulpin: true, district: true },
+          },
+          applicant: { select: { id: true, fullName: true, email: true } },
+        },
+      }),
+      prisma.governmentAcquisition.findMany({
+        where: {
+          status: { in: ['AWARD_PUBLISHED', 'PUBLISHED'] },
+        },
+        orderBy: { updatedAt: 'desc' },
+        include: {
+          createdBy: { select: { id: true, fullName: true } },
+        },
+      }),
+      prisma.property.findMany({
+        where: {
+          deletionStatus: { not: 'APPROVED' },
+          applications: { some: { status: 'APPROVED' } },
+        },
+        orderBy: { updatedAt: 'desc' },
+        include: {
+          owner: { select: { id: true, fullName: true, email: true } },
+          documents: {
+            select: { id: true, documentType: true, reviewStatus: true },
+          },
+          applications: {
+            where: { status: 'APPROVED' },
+            select: { id: true, applicationNumber: true, updatedAt: true },
+            orderBy: { updatedAt: 'desc' },
+            take: 1,
+          },
+        },
+      }),
+    ]);
+
+    const naProperties = properties.filter((p) => {
+      const lu = (p.landUseType || '').toUpperCase();
+      const hasNaLandUse =
+        lu === 'NA_RESIDENTIAL' ||
+        lu === 'NA_COMMERCIAL' ||
+        lu === 'NA_INDUSTRIAL' ||
+        lu === 'INDUSTRIAL';
+      const hasApprovedNaOrder = p.documents.some(
+        (d) => d.documentType === 'NA_ORDER' && d.reviewStatus === 'ACCEPTED'
+      );
+      return hasNaLandUse || hasApprovedNaOrder;
+    });
+
+    const bandhkamSanctions = bandhkamPermits.map((bp) => ({
+      id: bp.id,
+      category: 'BANDHKAM' as const,
+      reference: bp.permitNumber,
+      ulpin: bp.property?.ulpin || null,
+      title: bp.projectTitle,
+      subtitle: `Survey ${bp.property?.surveyNumber || 'N/A'} (${bp.property?.district || ''}) • FSI ${bp.proposedFsi}/${bp.permissibleFsi}`,
+      applicantOrAuthority: bp.applicant?.fullName || 'Applicant',
+      status: bp.status,
+      sanctionedAt: (bp.ocIssuedAt || bp.ccIssuedAt || bp.updatedAt).toISOString(),
+      propertyId: bp.propertyId,
+      applicationId: null as string | null,
+      permitNumber: bp.permitNumber,
+    }));
+
+    const govtSanctions = govtAwards.map((acq) => ({
+      id: acq.id,
+      category: 'GOVT' as const,
+      reference: acq.projectCode || acq.id.slice(0, 8).toUpperCase(),
+      ulpin: null as string | null,
+      title: acq.projectName,
+      subtitle: `${acq.projectCategory.replace(/_/g, ' ')} • ${Math.round(
+        acq.totalAreaSqm
+      ).toLocaleString('en-IN')} sq.m @ ₹${acq.ratePerSqm.toLocaleString('en-IN')}/sq.m`,
+      applicantOrAuthority: acq.createdBy?.fullName || 'Admin Authority',
+      status: acq.status,
+      sanctionedAt: acq.updatedAt.toISOString(),
+      propertyId: null as string | null,
+      applicationId: null as string | null,
+      permitNumber: null as string | null,
+    }));
+
+    const naSanctions = naProperties.map((prop) => ({
+      id: prop.id,
+      category: 'NA' as const,
+      reference: prop.applications[0]?.applicationNumber || `NA-${prop.surveyNumber}`,
+      ulpin: prop.ulpin || null,
+      title: `Survey ${prop.surveyNumber} (${prop.landUseType.replace(/_/g, ' ')})`,
+      subtitle: `${[prop.village, prop.district, prop.state]
+        .filter(Boolean)
+        .join(', ')} • ${prop.occupancyClass}`,
+      applicantOrAuthority: prop.owner?.fullName || 'Verified Landowner',
+      status: 'NA_SANCTIONED',
+      sanctionedAt: (
+        prop.applications[0]?.updatedAt || prop.updatedAt
+      ).toISOString(),
+      propertyId: prop.id,
+      applicationId: prop.applications[0]?.id || null,
+      permitNumber: null as string | null,
+    }));
+
+    const combined = [
+      ...bandhkamSanctions,
+      ...govtSanctions,
+      ...naSanctions,
+    ].sort(
+      (a, b) =>
+        new Date(b.sanctionedAt).getTime() - new Date(a.sanctionedAt).getTime()
+    );
+
+    return sendSuccess(res, 'Sanctioned registry retrieved', {
+      counts: {
+        ALL: combined.length,
+        BANDHKAM: bandhkamSanctions.length,
+        GOVT: govtSanctions.length,
+        NA: naSanctions.length,
+      },
+      sanctions: combined,
+    });
+  } catch (err) {
+    console.error('getSanctions error:', err);
+    return sendError(res, 'Failed to load sanctioned registry', 500);
+  }
+};

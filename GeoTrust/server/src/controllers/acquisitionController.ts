@@ -536,14 +536,37 @@ function parseCompensationParams(body: Record<string, unknown>) {
 
 export const analyzeAcquisition = async (req: AuthRequest, res: Response) => {
   try {
-    const {
-      selectionMode,
-      geometryInput,
-      widthMeters,
-      ratePerSqm,
-      multiplierFactor,
-      solatiumPercent,
-    } = parseCompensationParams(req.body || {});
+    const parsedParams = parseCompensationParams(req.body || {});
+    let selectionMode = parsedParams.selectionMode;
+    let geometryInput = parsedParams.geometryInput;
+    const widthMeters = parsedParams.widthMeters;
+    const ratePerSqm = parsedParams.ratePerSqm;
+    const multiplierFactor = parsedParams.multiplierFactor;
+    const solatiumPercent = parsedParams.solatiumPercent;
+    const targetPropertyId =
+      typeof req.body?.targetPropertyId === 'string'
+        ? req.body.targetPropertyId.trim()
+        : '';
+
+    if (targetPropertyId) {
+      const targetProp = await prisma.property.findUnique({
+        where: { id: targetPropertyId },
+        select: { id: true, boundary: true },
+      });
+      if (!targetProp) {
+        return sendError(res, 'Selected target plot not found.', 404);
+      }
+      const pts = normalizeBoundaryPoints(targetProp.boundary);
+      if (pts.length < 3) {
+        return sendError(
+          res,
+          'Selected plot has no valid GIS boundary polygon for full-plot acquisition.',
+          400
+        );
+      }
+      selectionMode = 'POLYGON';
+      geometryInput = pts.map(([lat, lng]) => ({ lat, lng }));
+    }
 
     if (selectionMode === 'POLYGON' && geometryInput.length < 3) {
       return sendError(
@@ -641,14 +664,37 @@ export const createAcquisition = async (req: AuthRequest, res: Response) => {
       );
     }
 
-    const {
-      selectionMode,
-      geometryInput,
-      widthMeters,
-      ratePerSqm,
-      multiplierFactor,
-      solatiumPercent,
-    } = parseCompensationParams(req.body || {});
+    const parsedParams = parseCompensationParams(req.body || {});
+    let selectionMode = parsedParams.selectionMode;
+    let geometryInput = parsedParams.geometryInput;
+    const widthMeters = parsedParams.widthMeters;
+    const ratePerSqm = parsedParams.ratePerSqm;
+    const multiplierFactor = parsedParams.multiplierFactor;
+    const solatiumPercent = parsedParams.solatiumPercent;
+    const targetPropertyId =
+      typeof req.body?.targetPropertyId === 'string'
+        ? req.body.targetPropertyId.trim()
+        : '';
+
+    if (targetPropertyId) {
+      const targetProp = await prisma.property.findUnique({
+        where: { id: targetPropertyId },
+        select: { id: true, boundary: true },
+      });
+      if (!targetProp) {
+        return sendError(res, 'Selected target plot not found.', 404);
+      }
+      const pts = normalizeBoundaryPoints(targetProp.boundary);
+      if (pts.length < 3) {
+        return sendError(
+          res,
+          'Selected plot has no valid GIS boundary polygon for full-plot acquisition.',
+          400
+        );
+      }
+      selectionMode = 'POLYGON';
+      geometryInput = pts.map(([lat, lng]) => ({ lat, lng }));
+    }
 
     if (selectionMode === 'POLYGON' && geometryInput.length < 3) {
       return sendError(
@@ -1250,10 +1296,22 @@ export const submitAcquisitionClaim = async (
       return sendError(res, 'propertyId is required', 400);
     }
 
+    const allowedClaimTypes = new Set([
+      'BANK_KYC_AND_PAYOUT',
+      'COMPENSATION_ACCEPTANCE',
+      'AREA_MEASUREMENT_OBJECTION',
+      'STRUCTURE_WELL_BONUS',
+      'RATE_REVISION_CLAIM',
+      'OBJECTION_ENHANCEMENT',
+    ]);
     const validClaimType =
-      claimType === 'OBJECTION_ENHANCEMENT'
-        ? 'OBJECTION_ENHANCEMENT'
-        : 'COMPENSATION_ACCEPTANCE';
+      claimType && allowedClaimTypes.has(claimType)
+        ? claimType
+        : 'BANK_KYC_AND_PAYOUT';
+
+    const isBankPayoutClaim =
+      validClaimType === 'BANK_KYC_AND_PAYOUT' ||
+      validClaimType === 'COMPENSATION_ACCEPTANCE';
 
     const [acquisition, property] = await Promise.all([
       prisma.governmentAcquisition.findUnique({
@@ -1284,11 +1342,15 @@ export const submitAcquisitionClaim = async (
           ownerId: req.user!.id,
           claimType: validClaimType,
           bankAccountMasked:
-            typeof bankAccountMasked === 'string' && bankAccountMasked.trim()
+            isBankPayoutClaim &&
+            typeof bankAccountMasked === 'string' &&
+            bankAccountMasked.trim()
               ? bankAccountMasked.trim()
               : null,
           ifscCode:
-            typeof ifscCode === 'string' && ifscCode.trim()
+            isBankPayoutClaim &&
+            typeof ifscCode === 'string' &&
+            ifscCode.trim()
               ? ifscCode.trim().toUpperCase()
               : null,
           remarks:
@@ -1380,6 +1442,8 @@ export const resolveAcquisitionClaim = async (
     };
 
     const allowed = new Set([
+      'APPROVED_FOR_PAYOUT',
+      'DISBURSED_UTR',
       'APPROVED_FOR_DISBURSAL',
       'DISBURSED',
       'DISPUTED',
@@ -1387,7 +1451,7 @@ export const resolveAcquisitionClaim = async (
     if (!payoutStatus || !allowed.has(payoutStatus)) {
       return sendError(
         res,
-        'payoutStatus must be APPROVED_FOR_DISBURSAL, DISBURSED, or DISPUTED',
+        'payoutStatus must be APPROVED_FOR_PAYOUT, DISBURSED_UTR, APPROVED_FOR_DISBURSAL, DISBURSED, or DISPUTED',
         400
       );
     }
@@ -1456,6 +1520,24 @@ export const resolveAcquisitionClaim = async (
           },
         },
       });
+
+      const isSettled =
+        payoutStatus === 'APPROVED_FOR_PAYOUT' ||
+        payoutStatus === 'DISBURSED_UTR' ||
+        payoutStatus === 'APPROVED_FOR_DISBURSAL' ||
+        payoutStatus === 'DISBURSED';
+
+      if (isSettled) {
+        await tx.notification.updateMany({
+          where: {
+            userId: existing.ownerId,
+            isRead: false,
+            message: { contains: existing.property.surveyNumber },
+            title: { contains: 'Acquisition' },
+          },
+          data: { isRead: true },
+        });
+      }
 
       await tx.notification.create({
         data: {

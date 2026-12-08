@@ -969,6 +969,25 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
         </div>
       )}
 
+      {onUndoPoint && !isFullscreen && (
+        <button
+          type="button"
+          disabled={points.length === 0}
+          onClick={(e) => {
+            e.stopPropagation();
+            onUndoPoint();
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
+          title="Undo last placed boundary point"
+          className="absolute bottom-6 right-32 z-[400] inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface font-label text-xs shadow-md hover:border-mint-emerald disabled:opacity-45 transition"
+        >
+          <span className="material-symbols-outlined text-sm" aria-hidden="true">
+            undo
+          </span>
+          <span>Undo Last Point</span>
+        </button>
+      )}
+
       <FullscreenToggleButton
         isFullscreen={isFullscreen}
         onToggle={() => setIsFullscreen((prev) => !prev)}

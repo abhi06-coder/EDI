@@ -9,24 +9,60 @@ const ROLE_TABS: {
   role: Role;
   label: string;
   description: string;
+  portalTitle: string;
+  badgeText: string;
+  metricsLabel: string;
+  metricsValue: string;
+  workflows: string[];
+  icon: string;
 }[] = [
   {
     role: 'USER',
     label: 'Citizen',
     description:
       'Manage your land parcels, track verification requests, and apply for building permissions',
+    portalTitle: 'CITIZEN LANDOWNER PORTAL',
+    badgeText: 'DigiLocker e-KYC & 14-Digit ULPIN',
+    metricsLabel: 'Automated Protections',
+    metricsValue: '7/12 • Bandhkam • RFCTLARR Claims',
+    workflows: [
+      'Plot GIS boundaries & detect overlaps live',
+      'Upload labeled 7/12 extracts with SHA-256 hash',
+      'Track Bandhkam CC/OC & acquisition payouts',
+    ],
+    icon: 'home_work',
   },
   {
     role: 'VERIFICATION_OFFICER',
     label: 'Officer',
     description:
       'Inspect assigned applications, verify acquisitions, and record verdicts',
+    portalTitle: 'VERIFICATION OFFICER PORTAL',
+    badgeText: 'Regional Jurisdiction & Encumbrance Shield',
+    metricsLabel: 'Scrutiny Powers',
+    metricsValue: 'GIS Audit • AI DCR • Site Panchnama',
+    workflows: [
+      'Review document SHA-256 & mint 14-digit ULPIN',
+      'Verify UDCPR FSI / setbacks & Plinth inspections',
+      'Apply Bank/Court locks & approve acquisition payouts',
+    ],
+    icon: 'fact_check',
   },
   {
     role: 'ADMIN',
     label: 'Admin',
     description:
       'Manage users, roles, government land acquisitions, and audit logs',
+    portalTitle: 'GOVERNANCE AUTHORITY PORTAL',
+    badgeText: 'Permissioned Ledger & AI Officer Match',
+    metricsLabel: 'Authority Controls',
+    metricsValue: 'Sanctions • RFCTLARR • Hash-Chain',
+    workflows: [
+      'Assign cases via AI Regional Officer matching',
+      'Issue Bandhkam CC/OC & publish Govt Acquisitions',
+      'Audit all user/officer logs & verify full ledger',
+    ],
+    icon: 'admin_panel_settings',
   },
 ];
 
@@ -35,6 +71,7 @@ export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -57,7 +94,11 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
 
     try {
-      const res = await authService.login({ email, password });
+      const res = await authService.login({
+        email,
+        password,
+        expectedRole: selectedRole,
+      });
       if (res.success && res.data) {
         login(res.data.accessToken, res.data.user);
         if (res.data.user.role === 'VERIFICATION_OFFICER') {
@@ -117,17 +158,23 @@ export const LoginPage: React.FC = () => {
           </Link>
         </div>
 
-        {/* Centerpiece Floating Spatial Widget */}
+        {/* Centerpiece Floating Spatial Widget — dynamically reflects selected role */}
         <div className="relative z-10 flex flex-col items-center justify-center my-auto py-gutter-lg">
-          <div className="w-full max-w-sm rounded-xl bg-dark-surface-container/95 border border-luminous-mint/25 p-gutter-md shadow-[0_24px_48px_-12px_rgba(0,0,0,0.55)] -rotate-2 hover:rotate-0 transition-transform duration-state-change ease-state-change">
+          <div
+            key={activeTab.role}
+            className="w-full max-w-md rounded-xl bg-dark-surface-container/95 border border-luminous-mint/30 p-gutter-lg shadow-[0_24px_48px_-12px_rgba(0,0,0,0.55)] transition-all duration-300"
+          >
             <div className="flex items-center justify-between gap-gutter-sm mb-gutter-md">
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-luminous-mint/15 border border-luminous-mint/35 font-mono text-mono-sm text-luminous-mint tabular-nums">
                 <span className="w-2 h-2 rounded-full bg-luminous-mint animate-pulse" aria-hidden="true" />
-                <span>SPATIAL GOVERNANCE PORTAL</span>
+                <span>{activeTab.portalTitle}</span>
+              </span>
+              <span className="material-symbols-outlined text-title-lg text-luminous-mint" aria-hidden="true">
+                {activeTab.icon}
               </span>
             </div>
 
-            <div className="relative rounded-md overflow-hidden bg-dark-surface border border-dark-outline h-48 mb-gutter-md">
+            <div className="relative rounded-md overflow-hidden bg-dark-surface border border-dark-outline h-40 mb-gutter-md">
               <svg
                 className="w-full h-full"
                 viewBox="0 0 400 200"
@@ -176,25 +223,37 @@ export const LoginPage: React.FC = () => {
                   location_on
                 </span>
                 <span className="font-mono text-mono-sm text-on-forest-slate tabular-nums">
-                  WGS84 Satellite GIS
+                  {activeTab.badgeText}
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-gutter-sm px-1">
+            {/* Dynamic Role Workflow Preview */}
+            <ul className="flex flex-col gap-1.5 mb-gutter-md text-xs text-on-forest-slate/90 font-body">
+              {activeTab.workflows.map((wf) => (
+                <li key={wf} className="flex items-start gap-2">
+                  <span className="material-symbols-outlined text-sm text-luminous-mint shrink-0 mt-0.5" aria-hidden="true">
+                    check_circle
+                  </span>
+                  <span>{wf}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="flex items-center justify-between gap-gutter-sm px-1 pt-2 border-t border-white/10">
               <div>
-                <p className="font-mono text-mono-sm text-on-forest-slate tabular-nums">
-                  DigiLocker e-KYC Ready
+                <p className="font-mono text-[11px] text-luminous-mint uppercase tracking-wider">
+                  {activeTab.metricsLabel}
                 </p>
-                <p className="font-body text-body-sm text-dark-on-surface-variant">
-                  RFCTLARR &amp; Mutation Registry
+                <p className="font-body text-xs text-dark-on-surface-variant">
+                  {activeTab.metricsValue}
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-on-forest-slate/10 font-label text-label-sm text-luminous-mint">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-on-forest-slate/10 font-label text-label-sm text-luminous-mint shrink-0">
                 <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
                   verified
                 </span>
-                <span>Secure</span>
+                <span>Strict RBAC</span>
               </span>
             </div>
           </div>
@@ -312,6 +371,12 @@ export const LoginPage: React.FC = () => {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  onKeyDown={(e) =>
+                    setCapsLockOn(e.getModifierState('CapsLock'))
+                  }
+                  onKeyUp={(e) =>
+                    setCapsLockOn(e.getModifierState('CapsLock'))
+                  }
                   placeholder="••••••••"
                   className="w-full pl-gutter-md pr-16 py-3 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-mint-emerald focus:border-mint-emerald transition"
                 />
@@ -323,6 +388,14 @@ export const LoginPage: React.FC = () => {
                   {showPassword ? 'Hide' : 'Show'}
                 </button>
               </div>
+              {capsLockOn && (
+                <span className="inline-flex items-center gap-1 text-xs font-label text-on-warm-sand dark:text-warm-gold">
+                  <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                    warning
+                  </span>
+                  <span>Caps Lock is ON</span>
+                </span>
+              )}
             </div>
 
             <button

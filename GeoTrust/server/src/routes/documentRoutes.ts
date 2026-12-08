@@ -17,6 +17,7 @@ router.use(authenticate);
 
 // upload.single('file') processes the multipart/form-data request
 router.post('/', upload.single('file'), uploadDocument);
+router.post('/upload', upload.single('file'), uploadDocument);
 router.get('/:id/verify-integrity', verifyDocumentIntegrity);
 router.get('/:id/view', viewDocumentFile);
 router.get('/:id/file', viewDocumentFile);

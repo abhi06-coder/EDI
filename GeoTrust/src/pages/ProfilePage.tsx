@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { authService } from '../services/authService';
 import { KycInitiateResponse, kycService } from '../services/kycService';
 import { KycBadge } from '../components/common/KycBadge';
@@ -7,6 +8,7 @@ import { LoadingSpinner } from '../components/common/LoadingSpinner';
 
 export const ProfilePage: React.FC = () => {
   const { user, updateUser } = useAuth();
+  const { showToast } = useToast();
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [kycSession, setKycSession] = useState<KycInitiateResponse | null>(null);
   const [showKycModal, setShowKycModal] = useState(false);
@@ -17,8 +19,19 @@ export const ProfilePage: React.FC = () => {
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [fullNameInput, setFullNameInput] = useState(user?.fullName || '');
+  const [phoneInput, setPhoneInput] = useState(user?.phone || '');
+  const [designationInput, setDesignationInput] = useState(
+    user?.designation || ''
+  );
+  const [employeeBadgeInput, setEmployeeBadgeInput] = useState(
+    user?.employeeBadgeId || ''
+  );
+  const [officeAddressInput, setOfficeAddressInput] = useState(
+    user?.officeAddress || ''
+  );
   const [regionInput, setRegionInput] = useState(user?.assignedRegion || 'Pune');
-  const [savingRegion, setSavingRegion] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -28,6 +41,11 @@ export const ProfilePage: React.FC = () => {
         if (active && res.success && res.data) {
           updateUser(res.data);
           setVerifiedName(res.data.fullName || '');
+          setFullNameInput(res.data.fullName || '');
+          setPhoneInput(res.data.phone || '');
+          setDesignationInput(res.data.designation || '');
+          setEmployeeBadgeInput(res.data.employeeBadgeId || '');
+          setOfficeAddressInput(res.data.officeAddress || '');
           setRegionInput(res.data.assignedRegion || 'Pune');
         }
       })
@@ -98,26 +116,38 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
-  const handleSaveRegion = async () => {
-    setSavingRegion(true);
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingProfile(true);
     setError(null);
     setSuccessMsg(null);
     try {
+      const isOfficerOrAdmin =
+        user?.role === 'VERIFICATION_OFFICER' || user?.role === 'ADMIN';
       const res = await authService.updateMyProfile({
-        assignedRegion: regionInput,
+        fullName: fullNameInput.trim() || undefined,
+        phone: phoneInput.trim() || null,
+        ...(isOfficerOrAdmin
+          ? {
+              assignedRegion: regionInput,
+              designation: designationInput.trim() || null,
+              employeeBadgeId: employeeBadgeInput.trim() || null,
+              officeAddress: officeAddressInput.trim() || null,
+            }
+          : {}),
       });
       if (res.success && res.data) {
         updateUser(res.data);
-        setSuccessMsg(
-          `Jurisdiction region updated to ${res.data.assignedRegion || 'All Regions'}.`
-        );
+        setSuccessMsg('Profile & officer details saved successfully.');
+        showToast('Profile details saved successfully.', 'success');
       }
     } catch (err: any) {
-      setError(
-        err?.response?.data?.message || 'Failed to update jurisdiction region.'
-      );
+      const msg =
+        err?.response?.data?.message || 'Failed to save profile details.';
+      setError(msg);
+      showToast(msg, 'error');
     } finally {
-      setSavingRegion(false);
+      setSavingProfile(false);
     }
   };
 
@@ -164,14 +194,18 @@ export const ProfilePage: React.FC = () => {
             <KycBadge verified={user?.isKycVerified} />
           </div>
 
-          <div className="flex flex-col gap-3 text-sm">
+          <form onSubmit={handleSaveProfile} className="flex flex-col gap-3 text-sm">
             <div>
-              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
+              <label className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block mb-1">
                 Full Name
-              </span>
-              <span className="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface">
-                {user?.fullName}
-              </span>
+              </label>
+              <input
+                type="text"
+                required
+                value={fullNameInput}
+                onChange={(e) => setFullNameInput(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant text-sm"
+              />
             </div>
             <div>
               <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
@@ -182,12 +216,16 @@ export const ProfilePage: React.FC = () => {
               </span>
             </div>
             <div>
-              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
+              <label className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block mb-1">
                 Mobile Number
-              </span>
-              <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">
-                {user?.phone || 'Not provided'}
-              </span>
+              </label>
+              <input
+                type="tel"
+                value={phoneInput}
+                onChange={(e) => setPhoneInput(e.target.value)}
+                placeholder="+91 9876543210"
+                className="w-full px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant font-mono text-xs"
+              />
             </div>
             <div>
               <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
@@ -198,15 +236,53 @@ export const ProfilePage: React.FC = () => {
               </span>
             </div>
             {(user?.role === 'VERIFICATION_OFFICER' || user?.role === 'ADMIN') && (
-              <div className="pt-2 border-t border-light-outline dark:border-dark-outline">
-                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block mb-1.5">
-                  Primary Jurisdiction Region
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="pt-2 border-t border-light-outline dark:border-dark-outline flex flex-col gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="font-label text-xs text-light-on-surface-variant block mb-1">
+                      Designation
+                    </label>
+                    <input
+                      type="text"
+                      value={designationInput}
+                      onChange={(e) => setDesignationInput(e.target.value)}
+                      placeholder="e.g. Circle Revenue Officer"
+                      className="w-full px-3 py-1.5 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-label text-xs text-light-on-surface-variant block mb-1">
+                      Employee / Badge ID
+                    </label>
+                    <input
+                      type="text"
+                      value={employeeBadgeInput}
+                      onChange={(e) => setEmployeeBadgeInput(e.target.value)}
+                      placeholder="e.g. MH-REV-4082"
+                      className="w-full px-3 py-1.5 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant font-mono text-xs"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="font-label text-xs text-light-on-surface-variant block mb-1">
+                    Office Address
+                  </label>
+                  <input
+                    type="text"
+                    value={officeAddressInput}
+                    onChange={(e) => setOfficeAddressInput(e.target.value)}
+                    placeholder="e.g. Tehsil Office, Mulshi, Pune 412115"
+                    className="w-full px-3 py-1.5 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="font-label text-xs text-light-on-surface-variant block mb-1">
+                    Primary Jurisdiction Region
+                  </label>
                   <select
                     value={regionInput}
                     onChange={(e) => setRegionInput(e.target.value)}
-                    className="flex-1 px-3 py-1.5 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant text-xs"
+                    className="w-full px-3 py-1.5 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant text-xs"
                   >
                     <option value="Pune">Pune</option>
                     <option value="Nashik">Nashik</option>
@@ -218,18 +294,20 @@ export const ProfilePage: React.FC = () => {
                       Chhatrapati Sambhajinagar
                     </option>
                   </select>
-                  <button
-                    type="button"
-                    disabled={savingRegion}
-                    onClick={handleSaveRegion}
-                    className="px-3.5 py-1.5 rounded-full bg-forest-slate dark:bg-luminous-mint text-on-forest-slate dark:text-on-luminous-mint font-label text-xs font-semibold disabled:opacity-50"
-                  >
-                    {savingRegion ? 'Saving...' : 'Save Region'}
-                  </button>
                 </div>
               </div>
             )}
-          </div>
+
+            <div className="pt-2">
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="px-5 py-2 rounded-full bg-forest-slate dark:bg-luminous-mint text-on-forest-slate dark:text-on-luminous-mint font-label text-xs font-semibold shadow-sm hover:opacity-95 disabled:opacity-50"
+              >
+                {savingProfile ? 'Saving Details...' : 'Save Profile Details'}
+              </button>
+            </div>
+          </form>
         </section>
 
         {/* DigiLocker Verification Card */}

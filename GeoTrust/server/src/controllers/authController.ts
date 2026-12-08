@@ -70,7 +70,11 @@ export const login = async (req: Request, res: Response) => {
     return sendError(res, 'Validation failed', 400, errors.array());
   }
 
-  const { email, password } = req.body;
+  const { email, password, expectedRole } = req.body as {
+    email: string;
+    password: string;
+    expectedRole?: 'USER' | 'VERIFICATION_OFFICER' | 'ADMIN';
+  };
 
   try {
     const user = await prisma.user.findUnique({ where: { email } });
@@ -83,6 +87,24 @@ export const login = async (req: Request, res: Response) => {
     const valid = await bcrypt.compare(password, user.passwordHash);
     if (!valid) {
       return sendError(res, 'Invalid email or password', 401);
+    }
+
+    if (
+      expectedRole &&
+      ['USER', 'VERIFICATION_OFFICER', 'ADMIN'].includes(expectedRole) &&
+      user.role !== expectedRole
+    ) {
+      const roleLabels: Record<string, string> = {
+        USER: 'Citizen',
+        VERIFICATION_OFFICER: 'Verification Officer',
+        ADMIN: 'Admin',
+      };
+      const actualLabel = roleLabels[user.role] || user.role;
+      return sendError(
+        res,
+        `Portal mismatch: This account is registered as ${actualLabel}. Please switch the role selector above to ${actualLabel} to sign in.`,
+        403
+      );
     }
 
     const secret = process.env.JWT_SECRET!;
@@ -99,6 +121,9 @@ export const login = async (req: Request, res: Response) => {
         kycProvider: user.kycProvider,
         kycVerifiedAt: user.kycVerifiedAt,
         assignedRegion: user.assignedRegion,
+        designation: user.designation,
+        employeeBadgeId: user.employeeBadgeId,
+        officeAddress: user.officeAddress,
       },
       accessToken: token,
     });
@@ -127,6 +152,9 @@ export const getMe = async (req: AuthRequest, res: Response) => {
         kycProvider: true,
         kycVerifiedAt: true,
         assignedRegion: true,
+        designation: true,
+        employeeBadgeId: true,
+        officeAddress: true,
         createdAt: true,
       },
     });
@@ -138,10 +166,20 @@ export const getMe = async (req: AuthRequest, res: Response) => {
 
 export const updateMyProfile = async (req: AuthRequest, res: Response) => {
   try {
-    const { fullName, phone, assignedRegion } = req.body as {
+    const {
+      fullName,
+      phone,
+      assignedRegion,
+      designation,
+      employeeBadgeId,
+      officeAddress,
+    } = req.body as {
       fullName?: string;
       phone?: string | null;
       assignedRegion?: string | null;
+      designation?: string | null;
+      employeeBadgeId?: string | null;
+      officeAddress?: string | null;
     };
 
     const data: Record<string, unknown> = {};
@@ -149,19 +187,37 @@ export const updateMyProfile = async (req: AuthRequest, res: Response) => {
       data.fullName = fullName.trim();
     }
     if (phone !== undefined) {
-      data.phone =
-        typeof phone === 'string' && phone.trim().length > 0
-          ? phone.trim()
-          : null;
+      const trimmedPhone = typeof phone === 'string' ? phone.trim() : '';
+      if (trimmedPhone && !/^\+?[0-9\s\-()]{7,15}$/.test(trimmedPhone)) {
+        return sendError(res, 'Invalid phone number format', 400);
+      }
+      data.phone = trimmedPhone || null;
     }
-    if (
-      assignedRegion !== undefined &&
-      (req.user!.role === 'VERIFICATION_OFFICER' || req.user!.role === 'ADMIN')
-    ) {
-      data.assignedRegion =
-        typeof assignedRegion === 'string' && assignedRegion.trim().length > 0
-          ? assignedRegion.trim()
-          : null;
+    if (req.user!.role === 'VERIFICATION_OFFICER' || req.user!.role === 'ADMIN') {
+      if (assignedRegion !== undefined) {
+        data.assignedRegion =
+          typeof assignedRegion === 'string' && assignedRegion.trim().length > 0
+            ? assignedRegion.trim()
+            : null;
+      }
+      if (designation !== undefined) {
+        data.designation =
+          typeof designation === 'string' && designation.trim().length > 0
+            ? designation.trim()
+            : null;
+      }
+      if (employeeBadgeId !== undefined) {
+        data.employeeBadgeId =
+          typeof employeeBadgeId === 'string' && employeeBadgeId.trim().length > 0
+            ? employeeBadgeId.trim()
+            : null;
+      }
+      if (officeAddress !== undefined) {
+        data.officeAddress =
+          typeof officeAddress === 'string' && officeAddress.trim().length > 0
+            ? officeAddress.trim()
+            : null;
+      }
     }
 
     const updated = await prisma.user.update({
@@ -178,6 +234,9 @@ export const updateMyProfile = async (req: AuthRequest, res: Response) => {
         kycProvider: true,
         kycVerifiedAt: true,
         assignedRegion: true,
+        designation: true,
+        employeeBadgeId: true,
+        officeAddress: true,
         createdAt: true,
       },
     });

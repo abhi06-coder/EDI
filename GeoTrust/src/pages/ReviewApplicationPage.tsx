@@ -622,6 +622,8 @@ export const ReviewApplicationPage: React.FC = () => {
         documentId={viewingDoc?.id || null}
         fileName={viewingDoc?.fileName}
         mimeType={viewingDoc?.mimeType}
+        customLabel={viewingDoc?.customLabel}
+        note={viewingDoc?.note}
         onClose={() => setViewingDoc(null)}
       />
 

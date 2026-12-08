@@ -127,6 +127,8 @@ export const getApplicationById = async (req: AuthRequest, res: Response) => {
                 documentType: true,
                 mimeType: true,
                 fileSha256: true,
+                customLabel: true,
+                note: true,
                 reviewStatus: true,
                 reviewRemarks: true,
                 uploadedAt: true,

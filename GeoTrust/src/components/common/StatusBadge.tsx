@@ -17,6 +17,8 @@ export const StatusBadge: React.FC<StatusBadgeProps> = React.memo(({ status, cla
       case 'OCCUPANCY_GRANTED':
       case 'CLEAR':
       case 'DISBURSED':
+      case 'DISBURSED_UTR':
+      case 'NA_SANCTIONED':
         return {
           pill: 'bg-soft-sage text-on-soft-sage border-mint-emerald/25 dark:bg-luminous-mint/15 dark:text-luminous-mint dark:border-luminous-mint/30',
           dot: 'bg-deep-emerald dark:bg-luminous-mint',
@@ -45,6 +47,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = React.memo(({ status, cla
       case 'AWARD_PUBLISHED':
       case 'OFFICER_RECOMMENDED':
       case 'APPROVED_FOR_DISBURSAL':
+      case 'APPROVED_FOR_PAYOUT':
         return {
           pill: 'bg-soft-indigo text-on-soft-indigo border-on-soft-indigo/20 dark:bg-soft-indigo/15 dark:text-soft-indigo dark:border-soft-indigo/25',
           dot: 'bg-on-soft-indigo dark:bg-soft-indigo',

@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useToast } from '../context/ToastContext';
 import { propertyService } from '../services/propertyService';
+import { documentService } from '../services/documentService';
 import { BoundaryPickerMap } from '../components/map/PropertyMap';
-import { BoundaryOverlapConflict, NearbyBoundary } from '../types';
+import { BoundaryOverlapConflict, DocumentType, NearbyBoundary } from '../types';
 import {
   AreaUnit,
   calculateGeodesicAreaSqMeters,
@@ -57,6 +58,15 @@ export const AddPropertyPage: React.FC = () => {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [queuedDocs, setQueuedDocs] = useState<
+    {
+      localId: string;
+      file: File;
+      documentType: DocumentType;
+      customLabel: string;
+      note: string;
+    }[]
+  >([]);
 
   // Load existing registered parcel boundaries from both endpoints for full spatial coverage
   useEffect(() => {
@@ -379,7 +389,21 @@ export const AddPropertyPage: React.FC = () => {
       };
 
       const res = await propertyService.createProperty(payload as any);
-      if (res.success) {
+      if (res.success && res.data) {
+        if (queuedDocs.length > 0) {
+          await Promise.allSettled(
+            queuedDocs.map((q) =>
+              documentService.uploadDocument(
+                q.file,
+                q.documentType,
+                res.data!.id,
+                q.customLabel,
+                q.note
+              )
+            )
+          );
+        }
+        showToast('Property parcel registered cleanly!', 'success');
         navigate('/properties');
       } else {
         setError(res.message || 'Failed to create property');
@@ -834,7 +858,7 @@ export const AddPropertyPage: React.FC = () => {
                   onClick={() => setBoundaryPoints((prev) => prev.slice(0, -1))}
                   className="px-3 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface disabled:opacity-40"
                 >
-                  Undo Point
+                  Undo Last Point
                 </button>
                 <button
                   type="button"
@@ -842,7 +866,7 @@ export const AddPropertyPage: React.FC = () => {
                   onClick={handleClearBoundary}
                   className="px-3 py-1 rounded-full bg-soft-coral/60 dark:bg-soft-coral/15 border border-on-soft-coral/30 font-label text-label-sm text-on-soft-coral dark:text-soft-coral disabled:opacity-40"
                 >
-                  Clear Boundary
+                  Clear Points
                 </button>
               </div>
             </div>
@@ -1018,6 +1042,126 @@ export const AddPropertyPage: React.FC = () => {
                     </span>
                   );
                 })}
+              </div>
+            )}
+          </div>
+
+          {/* Initial Parcel Supporting Documents (Optional) */}
+          <div className="p-gutter-md rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
+                  Supporting Revenue Documents (Optional)
+                </h3>
+                <p className="font-body text-xs text-light-on-surface-variant">
+                  Attach 7/12 Extract, Sale Deed, or Tax Receipt with a custom label/note.
+                </p>
+              </div>
+              <label className="cursor-pointer px-4 py-1.5 rounded-full bg-forest-slate dark:bg-luminous-mint text-on-forest-slate dark:text-on-luminous-mint font-label text-xs font-semibold">
+                + Attach File
+                <input
+                  type="file"
+                  multiple
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files) {
+                      const added = Array.from(e.target.files).map((file) => ({
+                        localId: `${Date.now()}-${Math.random()}`,
+                        file,
+                        documentType: 'PROPERTY_RECORD' as DocumentType,
+                        customLabel: '',
+                        note: '',
+                      }));
+                      setQueuedDocs((prev) => [...prev, ...added]);
+                    }
+                  }}
+                />
+              </label>
+            </div>
+
+            {queuedDocs.length > 0 && (
+              <div className="flex flex-col gap-2">
+                {queuedDocs.map((item) => (
+                  <div
+                    key={item.localId}
+                    className="rounded-lg bg-light-surface-container dark:bg-dark-surface-container border border-light-outline p-2.5 flex flex-col gap-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono truncate font-medium">
+                        {item.file.name}
+                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <select
+                          value={item.documentType}
+                          onChange={(e) =>
+                            setQueuedDocs((prev) =>
+                              prev.map((q) =>
+                                q.localId === item.localId
+                                  ? {
+                                      ...q,
+                                      documentType: e.target.value as DocumentType,
+                                    }
+                                  : q
+                              )
+                            )
+                          }
+                          className="px-2 py-1 rounded border border-light-outline-variant bg-light-surface dark:bg-dark-surface text-[11px]"
+                        >
+                          <option value="PROPERTY_RECORD">7/12 Extract</option>
+                          <option value="OWNERSHIP_DOCUMENT">Sale Deed</option>
+                          <option value="TAX_RECEIPT">Tax Receipt</option>
+                          <option value="SURVEY_MAP">Survey Map</option>
+                          <option value="NA_ORDER">NA Order</option>
+                          <option value="OTHER">Other</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQueuedDocs((prev) =>
+                              prev.filter((q) => q.localId !== item.localId)
+                            )
+                          }
+                          className="text-on-soft-coral font-bold px-1"
+                        >
+                          &times;
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={item.customLabel}
+                        onChange={(e) =>
+                          setQueuedDocs((prev) =>
+                            prev.map((q) =>
+                              q.localId === item.localId
+                                ? { ...q, customLabel: e.target.value }
+                                : q
+                            )
+                          )
+                        }
+                        placeholder="Document Label (e.g., Mutated 7/12 Extract - Page 1)"
+                        className="px-2.5 py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant text-[11px]"
+                      />
+                      <input
+                        type="text"
+                        value={item.note}
+                        onChange={(e) =>
+                          setQueuedDocs((prev) =>
+                            prev.map((q) =>
+                              q.localId === item.localId
+                                ? { ...q, note: e.target.value }
+                                : q
+                            )
+                          )
+                        }
+                        placeholder="Optional Note (e.g., Approved Layout Sketch)"
+                        className="px-2.5 py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant text-[11px]"
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>

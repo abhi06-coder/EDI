@@ -7,12 +7,24 @@ import {
 } from '../types';
 
 export const documentService = {
-  async uploadDocument(file: File, documentType: DocumentType, propertyId?: string) {
+  async uploadDocument(
+    file: File,
+    documentType: DocumentType,
+    propertyId?: string,
+    customLabel?: string,
+    note?: string
+  ) {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('documentType', documentType);
     if (propertyId) {
       formData.append('propertyId', propertyId);
+    }
+    if (customLabel && customLabel.trim()) {
+      formData.append('customLabel', customLabel.trim());
+    }
+    if (note && note.trim()) {
+      formData.append('note', note.trim());
     }
 
     const res = await api.post<ApiResponse<DocumentItem>>('/documents', formData, {

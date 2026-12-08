@@ -6,6 +6,7 @@ import {
   getUserActivity,
   getRecommendedOfficers,
   adminOverrideApplication,
+  getSanctions,
   getReports,
   getAuditLogs,
 } from '../controllers/adminController';
@@ -23,6 +24,7 @@ router.patch('/users/:id/region', updateUserRegion);
 router.get('/users/:id/activity', getUserActivity);
 router.get('/applications/:id/recommended-officers', getRecommendedOfficers);
 router.post('/applications/:id/override', adminOverrideApplication);
+router.get('/sanctions', getSanctions);
 router.get('/reports', getReports);
 router.get('/audit-logs', getAuditLogs);
 

@@ -88,6 +88,10 @@ export const AcquisitionPage: React.FC = () => {
     useState<AcquisitionCategory>('GOVT_BUILDING');
   const [selectionMode, setSelectionMode] =
     useState<AcquisitionSelectionMode>('POLYGON');
+  const [acquisitionUiMode, setAcquisitionUiMode] = useState<
+    'POLYGON' | 'CORRIDOR' | 'FULL_PLOT'
+  >('POLYGON');
+  const [targetPropertyId, setTargetPropertyId] = useState<string>('');
   const [widthMeters, setWidthMeters] = useState<number>(18);
   const [waypoints, setWaypoints] = useState<RoadWaypoint[]>([]);
   const [ratePerSqm, setRatePerSqm] = useState<number>(3500);
@@ -121,8 +125,11 @@ export const AcquisitionPage: React.FC = () => {
   const [claimParcel, setClaimParcel] =
     useState<AcquisitionParcelImpact | null>(null);
   const [claimType, setClaimType] = useState<
-    'COMPENSATION_ACCEPTANCE' | 'OBJECTION_ENHANCEMENT'
-  >('COMPENSATION_ACCEPTANCE');
+    | 'BANK_KYC_AND_PAYOUT'
+    | 'AREA_MEASUREMENT_OBJECTION'
+    | 'STRUCTURE_WELL_BONUS'
+    | 'RATE_REVISION_CLAIM'
+  >('BANK_KYC_AND_PAYOUT');
   const [bankAccountMasked, setBankAccountMasked] = useState('');
   const [ifscCode, setIfscCode] = useState('');
   const [claimRemarks, setClaimRemarks] = useState('');
@@ -318,6 +325,8 @@ export const AcquisitionPage: React.FC = () => {
     setProjectCode('');
     setProjectCategory('GOVT_BUILDING');
     setSelectionMode('POLYGON');
+    setAcquisitionUiMode('POLYGON');
+    setTargetPropertyId('');
     setWidthMeters(18);
     setWaypoints([]);
     setRatePerSqm(3500);
@@ -378,6 +387,10 @@ export const AcquisitionPage: React.FC = () => {
         selectionMode,
         geometryInput: waypoints,
         widthMeters: selectionMode === 'CORRIDOR' ? widthMeters : null,
+        targetPropertyId:
+          acquisitionUiMode === 'FULL_PLOT' && targetPropertyId
+            ? targetPropertyId
+            : undefined,
         ratePerSqm,
         multiplierFactor,
         solatiumPercent,
@@ -534,11 +547,16 @@ export const AcquisitionPage: React.FC = () => {
     setSubmittingClaim(true);
     setError(null);
     try {
+      const isBankPayout = claimType === 'BANK_KYC_AND_PAYOUT';
       const res = await acquisitionService.submitClaim(selectedProject.id, {
         propertyId: claimParcel.propertyId,
         claimType,
-        bankAccountMasked: bankAccountMasked.trim() || undefined,
-        ifscCode: ifscCode.trim().toUpperCase() || undefined,
+        bankAccountMasked: isBankPayout
+          ? bankAccountMasked.trim() || undefined
+          : undefined,
+        ifscCode: isBankPayout
+          ? ifscCode.trim().toUpperCase() || undefined
+          : undefined,
         remarks: claimRemarks.trim() || undefined,
       });
       if (res.success && res.data) {
@@ -562,7 +580,10 @@ export const AcquisitionPage: React.FC = () => {
 
   const handleResolveClaim = async (
     claimId: string,
-    payoutStatus: 'APPROVED_FOR_DISBURSAL' | 'DISBURSED' | 'DISPUTED'
+    payoutStatus:
+      | 'APPROVED_FOR_PAYOUT'
+      | 'DISBURSED_UTR'
+      | 'DISPUTED'
   ) => {
     setResolvingClaimId(claimId);
     setError(null);
@@ -789,7 +810,58 @@ export const AcquisitionPage: React.FC = () => {
             </div>
           ) : (
             <div className="flex flex-col gap-3">
-              {myAffectedParcels.map((parcel) => (
+              {myAffectedParcels.map((parcel) => {
+                const settledClaim = claims.find(
+                  (c) =>
+                    c.propertyId === parcel.propertyId &&
+                    [
+                      'APPROVED_FOR_PAYOUT',
+                      'DISBURSED_UTR',
+                      'APPROVED_FOR_DISBURSAL',
+                      'DISBURSED',
+                    ].includes(c.payoutStatus)
+                );
+
+                if (settledClaim) {
+                  return (
+                    <div
+                      key={parcel.propertyId}
+                      role="status"
+                      className="rounded-xl bg-soft-sage/75 dark:bg-luminous-mint/10 border border-mint-emerald/45 p-gutter-lg flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <span
+                          className="material-symbols-outlined text-deep-emerald dark:text-luminous-mint text-title-lg mt-0.5"
+                          aria-hidden="true"
+                        >
+                          check_circle
+                        </span>
+                        <div>
+                          <h2 className="font-headline text-title-md text-on-soft-sage dark:text-luminous-mint">
+                            Payout Settled for Survey {parcel.surveyNumber}
+                          </h2>
+                          <p className="font-body text-xs text-light-on-surface dark:text-dark-on-surface mt-0.5">
+                            Officer approved disbursal ({settledClaim.payoutStatus.replace(/_/g, ' ')})
+                            {settledClaim.utrNumber ? ` • UTR: ${settledClaim.utrNumber}` : ''}.
+                            Active acquisition warning dismissed.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <StatusBadge status={settledClaim.payoutStatus} />
+                        <button
+                          type="button"
+                          onClick={() => setNoticeParcel(parcel)}
+                          className="px-3.5 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface border border-light-outline-variant font-label text-xs"
+                        >
+                          View Award Receipt
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
                 <div
                   key={parcel.propertyId}
                   role="alert"
@@ -831,7 +903,7 @@ export const AcquisitionPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => {
-                          setClaimType('COMPENSATION_ACCEPTANCE');
+                          setClaimType('BANK_KYC_AND_PAYOUT');
                           setClaimParcel(parcel);
                         }}
                         className="px-3.5 py-1.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-xs font-semibold"
@@ -897,7 +969,8 @@ export const AcquisitionPage: React.FC = () => {
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -1040,45 +1113,116 @@ export const AcquisitionPage: React.FC = () => {
 
               <div className="flex flex-col gap-1.5">
                 <span className="font-label text-label-sm text-light-on-surface-variant">
-                  Acquisition Geometry Mode
+                  Acquisition Mode
                 </span>
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline">
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline">
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedId('');
                       setSelectedProject(null);
+                      setAcquisitionUiMode('POLYGON');
+                      setTargetPropertyId('');
                       setSelectionMode('POLYGON');
                       setWaypoints([]);
                       setAnalysis(null);
                     }}
-                    className={`py-1.5 px-3 rounded-full font-label text-xs ${
-                      selectionMode === 'POLYGON'
+                    className={`py-1.5 px-2 rounded-full font-label text-[11px] ${
+                      acquisitionUiMode === 'POLYGON'
                         ? 'bg-forest-slate dark:bg-luminous-mint text-on-forest-slate dark:text-on-luminous-mint'
                         : 'text-light-on-surface-variant'
                     }`}
                   >
-                    Draw Polygon Area
+                    Draw Polygon
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedId('');
                       setSelectedProject(null);
+                      setAcquisitionUiMode('CORRIDOR');
+                      setTargetPropertyId('');
                       setSelectionMode('CORRIDOR');
                       setWaypoints([]);
                       setAnalysis(null);
                     }}
-                    className={`py-1.5 px-3 rounded-full font-label text-xs ${
-                      selectionMode === 'CORRIDOR'
+                    className={`py-1.5 px-2 rounded-full font-label text-[11px] ${
+                      acquisitionUiMode === 'CORRIDOR'
                         ? 'bg-forest-slate dark:bg-luminous-mint text-on-forest-slate dark:text-on-luminous-mint'
                         : 'text-light-on-surface-variant'
                     }`}
                   >
-                    Linear Corridor
+                    Corridor
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedId('');
+                      setSelectedProject(null);
+                      setAcquisitionUiMode('FULL_PLOT');
+                      setSelectionMode('POLYGON');
+                      setWaypoints([]);
+                      setAnalysis(null);
+                    }}
+                    className={`py-1.5 px-2 rounded-full font-label text-[11px] ${
+                      acquisitionUiMode === 'FULL_PLOT'
+                        ? 'bg-forest-slate dark:bg-luminous-mint text-on-forest-slate dark:text-on-luminous-mint'
+                        : 'text-light-on-surface-variant'
+                    }`}
+                  >
+                    Acquire Full Plot
                   </button>
                 </div>
               </div>
+
+              {acquisitionUiMode === 'FULL_PLOT' && (
+                <div className="flex flex-col gap-1.5 p-3 rounded-lg bg-soft-sage/35 dark:bg-luminous-mint/5 border border-mint-emerald/35">
+                  <label className="font-label text-xs text-deep-emerald dark:text-luminous-mint font-semibold">
+                    Select Plot for 100% Full Acquisition
+                  </label>
+                  <select
+                    value={targetPropertyId}
+                    onChange={(e) => {
+                      const propId = e.target.value;
+                      setTargetPropertyId(propId);
+                      const chosen = nearbyParcels.find((p) => p.id === propId);
+                      if (chosen && chosen.boundary.length >= 3) {
+                        setSelectionMode('POLYGON');
+                        const pts = chosen.boundary.map(([lat, lng]) => ({
+                          lat,
+                          lng,
+                        }));
+                        setWaypoints(pts);
+                        runLiveAnalysis(
+                          'POLYGON',
+                          pts,
+                          widthMeters,
+                          ratePerSqm,
+                          multiplierFactor,
+                          solatiumPercent
+                        );
+                      } else {
+                        setWaypoints([]);
+                        setAnalysis(null);
+                      }
+                    }}
+                    className="w-full px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant text-xs font-mono"
+                  >
+                    <option value="">-- Choose Parcel Boundary (100% Plot) --</option>
+                    {nearbyParcels
+                      .filter((p) => p.boundary.length >= 3)
+                      .sort((a, b) =>
+                        a.status === 'APPROVED' && b.status !== 'APPROVED' ? -1 : 1
+                      )
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          Survey {p.surveyNumber} • {p.village ? `${p.village}, ` : ''}
+                          {p.district} [{p.status}]
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
 
               {selectionMode === 'CORRIDOR' && (
                 <div className="flex flex-col gap-2">
@@ -1790,7 +1934,7 @@ export const AcquisitionPage: React.FC = () => {
                             onClick={() =>
                               handleResolveClaim(
                                 claim.id,
-                                'APPROVED_FOR_DISBURSAL'
+                                'APPROVED_FOR_PAYOUT'
                               )
                             }
                             className="px-3 py-1.5 rounded-full bg-soft-indigo text-on-soft-indigo font-label text-[11px] font-semibold"
@@ -1801,7 +1945,7 @@ export const AcquisitionPage: React.FC = () => {
                             type="button"
                             disabled={resolvingClaimId === claim.id}
                             onClick={() =>
-                              handleResolveClaim(claim.id, 'DISBURSED')
+                              handleResolveClaim(claim.id, 'DISBURSED_UTR')
                             }
                             className="px-3 py-1.5 rounded-full bg-mint-emerald text-on-mint-emerald font-label text-[11px] font-semibold"
                           >
@@ -1869,47 +2013,57 @@ export const AcquisitionPage: React.FC = () => {
                   onChange={(e) =>
                     setClaimType(
                       e.target.value as
-                        | 'COMPENSATION_ACCEPTANCE'
-                        | 'OBJECTION_ENHANCEMENT'
+                        | 'BANK_KYC_AND_PAYOUT'
+                        | 'AREA_MEASUREMENT_OBJECTION'
+                        | 'STRUCTURE_WELL_BONUS'
+                        | 'RATE_REVISION_CLAIM'
                     )
                   }
                   className="w-full px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant"
                 >
-                  <option value="COMPENSATION_ACCEPTANCE">
-                    Accept Compensation Award (Submit Bank DBT Details)
+                  <option value="BANK_KYC_AND_PAYOUT">
+                    Accept Compensation &amp; Submit Bank Details
                   </option>
-                  <option value="OBJECTION_ENHANCEMENT">
-                    File Objection / Structure Valuation Enhancement
+                  <option value="AREA_MEASUREMENT_OBJECTION">
+                    Objection: Area / Spatial Measurement Discrepancy
+                  </option>
+                  <option value="STRUCTURE_WELL_BONUS">
+                    Objection: Standing Structure / Well / Tree Valuation
+                  </option>
+                  <option value="RATE_REVISION_CLAIM">
+                    Objection: Circle Rate / Multiplier Revision Claim
                   </option>
                 </select>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div>
-                  <label className="font-label text-light-on-surface-variant block mb-1">
-                    Masked Bank Account (e.g. XXXX-4821)
-                  </label>
-                  <input
-                    type="text"
-                    value={bankAccountMasked}
-                    onChange={(e) => setBankAccountMasked(e.target.value)}
-                    placeholder="XXXX-XXXX-4821"
-                    className="w-full px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant font-mono"
-                  />
+              {claimType === 'BANK_KYC_AND_PAYOUT' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="font-label text-light-on-surface-variant block mb-1">
+                      Masked Bank Account (e.g. XXXX-4821)
+                    </label>
+                    <input
+                      type="text"
+                      value={bankAccountMasked}
+                      onChange={(e) => setBankAccountMasked(e.target.value)}
+                      placeholder="XXXX-XXXX-4821"
+                      className="w-full px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-label text-light-on-surface-variant block mb-1">
+                      IFSC Code
+                    </label>
+                    <input
+                      type="text"
+                      value={ifscCode}
+                      onChange={(e) => setIfscCode(e.target.value)}
+                      placeholder="SBIN0004123"
+                      className="w-full px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant font-mono uppercase"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="font-label text-light-on-surface-variant block mb-1">
-                    IFSC Code
-                  </label>
-                  <input
-                    type="text"
-                    value={ifscCode}
-                    onChange={(e) => setIfscCode(e.target.value)}
-                    placeholder="SBIN0004123"
-                    className="w-full px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant font-mono uppercase"
-                  />
-                </div>
-              </div>
+              )}
 
               <div>
                 <label className="font-label text-light-on-surface-variant block mb-1">

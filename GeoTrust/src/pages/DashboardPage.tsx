@@ -39,8 +39,72 @@ export const DashboardPage: React.FC = () => {
 
   const approvedCount = applications.filter((a) => a.status === 'APPROVED').length;
 
+  const isClaimSettled = (prop: Property) =>
+    Boolean(
+      prop.acquisitionClaims?.some((c) =>
+        [
+          'APPROVED_FOR_PAYOUT',
+          'DISBURSED_UTR',
+          'APPROVED_FOR_DISBURSAL',
+          'DISBURSED',
+        ].includes(c.payoutStatus)
+      )
+    );
+
+  const unsettledAffectedProps = properties.filter(
+    (p) => p.encumbranceStatus === 'GOVT_ACQUISITION_FREEZE' && !isClaimSettled(p)
+  );
+  const settledAffectedProps = properties.filter((p) => isClaimSettled(p));
+
   return (
     <div className="flex flex-col gap-gutter-lg">
+      {unsettledAffectedProps.length > 0 && (
+        <div
+          role="alert"
+          className="rounded-xl bg-warm-sand/80 dark:bg-warm-gold/10 border-2 border-[#EF4444]/55 px-gutter-md py-3.5 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5">
+            <span className="material-symbols-outlined text-[#DC2626] dark:text-[#FCA5A5] text-title-lg" aria-hidden="true">
+              warning
+            </span>
+            <div className="text-xs">
+              <strong className="font-headline text-sm text-[#991B1B] dark:text-[#FECACA] block">
+                Land Affected by Government Acquisition
+              </strong>
+              <span className="text-light-on-surface dark:text-dark-on-surface">
+                Survey {unsettledAffectedProps.map((p) => p.surveyNumber).join(', ')} is under active government acquisition freeze. Review compensation or file an objection.
+              </span>
+            </div>
+          </div>
+          <Link
+            to="/acquisitions"
+            className="px-4 py-1.5 rounded-full bg-[#EF4444] text-white font-label text-xs font-semibold shrink-0"
+          >
+            Go to Govt Acquisitions
+          </Link>
+        </div>
+      )}
+
+      {settledAffectedProps.length > 0 && (
+        <div
+          role="status"
+          className="rounded-xl bg-soft-sage/75 dark:bg-luminous-mint/10 border border-mint-emerald/40 px-gutter-md py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-on-soft-sage dark:text-luminous-mint"
+        >
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              verified
+            </span>
+            <span>
+              <strong>Compensation Payout Settled:</strong> Disbursal approved for Survey{' '}
+              {settledAffectedProps.map((p) => p.surveyNumber).join(', ')}.
+            </span>
+          </div>
+          <Link to="/acquisitions" className="font-label underline">
+            Inspect Disbursal
+          </Link>
+        </div>
+      )}
+
       {/* Top Greeting Banner Card */}
       <section className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-[0_8px_24px_-8px_rgba(15,41,46,0.06)] dark:shadow-none p-gutter-lg md:p-gutter-xl flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
         <div className="flex flex-col gap-gutter-xs">

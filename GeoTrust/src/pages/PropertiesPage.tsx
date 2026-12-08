@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { propertyService } from '../services/propertyService';
-import { DocumentItem, Property } from '../types';
+import { documentService } from '../services/documentService';
+import { DocumentItem, DocumentType, Property } from '../types';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { KycBadge } from '../components/common/KycBadge';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -27,10 +28,65 @@ export const PropertiesPage: React.FC = () => {
   const [deletionSubmitting, setDeletionSubmitting] = useState(false);
   const [deletionError, setDeletionError] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [uploadDocType, setUploadDocType] =
+    useState<DocumentType>('PROPERTY_RECORD');
+  const [uploadDocLabel, setUploadDocLabel] = useState('');
+  const [uploadDocNote, setUploadDocNote] = useState('');
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
 
   const handleCloseDocModal = useCallback(() => {
     setViewingDoc(null);
   }, []);
+
+  const isClaimSettled = (prop: Property) =>
+    Boolean(
+      prop.acquisitionClaims?.some((c) =>
+        [
+          'APPROVED_FOR_PAYOUT',
+          'DISBURSED_UTR',
+          'APPROVED_FOR_DISBURSAL',
+          'DISBURSED',
+        ].includes(c.payoutStatus)
+      )
+    );
+
+  const activeAcqWarningProps = useMemo(
+    () =>
+      properties.filter(
+        (p) =>
+          p.encumbranceStatus === 'GOVT_ACQUISITION_FREEZE' && !isClaimSettled(p)
+      ),
+    [properties]
+  );
+
+  const settledAcqProps = useMemo(
+    () => properties.filter((p) => isClaimSettled(p)),
+    [properties]
+  );
+
+  const handleUploadPropertyDoc = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!docsModalProp || !uploadFile) return;
+    setUploadingDoc(true);
+    try {
+      const res = await documentService.uploadDocument(
+        uploadFile,
+        uploadDocType,
+        docsModalProp.id,
+        uploadDocLabel,
+        uploadDocNote
+      );
+      if (res.success && res.data) {
+        setPropDocs((prev) => [res.data!, ...prev]);
+        setUploadFile(null);
+        setUploadDocLabel('');
+        setUploadDocNote('');
+      }
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
 
   useEffect(() => {
     fetchProperties();
@@ -201,6 +257,54 @@ export const PropertiesPage: React.FC = () => {
           >
             &times;
           </button>
+        </div>
+      )}
+
+      {/* Acquisition Warning / Settled Payout Banners */}
+      {activeAcqWarningProps.length > 0 && (
+        <div
+          role="alert"
+          className="rounded-xl bg-warm-sand/80 dark:bg-warm-gold/10 border-2 border-[#EF4444]/55 px-gutter-md py-3.5 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5">
+            <span className="material-symbols-outlined text-[#DC2626] dark:text-[#FCA5A5] text-title-lg" aria-hidden="true">
+              warning
+            </span>
+            <div className="text-xs">
+              <strong className="font-headline text-sm text-[#991B1B] dark:text-[#FECACA] block">
+                Land Affected by Government Acquisition
+              </strong>
+              <span className="text-light-on-surface dark:text-dark-on-surface">
+                Survey {activeAcqWarningProps.map((p) => p.surveyNumber).join(', ')} — submit bank details or file an objection under Govt Acquisitions.
+              </span>
+            </div>
+          </div>
+          <Link
+            to="/acquisitions"
+            className="px-4 py-1.5 rounded-full bg-[#EF4444] text-white font-label text-xs font-semibold shrink-0"
+          >
+            Review Acquisition &amp; Claim
+          </Link>
+        </div>
+      )}
+
+      {settledAcqProps.length > 0 && (
+        <div
+          role="status"
+          className="rounded-xl bg-soft-sage/75 dark:bg-luminous-mint/10 border border-mint-emerald/40 px-gutter-md py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-on-soft-sage dark:text-luminous-mint"
+        >
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              check_circle
+            </span>
+            <span>
+              <strong>Payout Settled:</strong> Disbursal approved for Survey{' '}
+              {settledAcqProps.map((p) => p.surveyNumber).join(', ')}. Active acquisition warning cleared.
+            </span>
+          </div>
+          <Link to="/acquisitions" className="font-label underline">
+            View UTR &amp; Ledger
+          </Link>
         </div>
       )}
 
@@ -592,16 +696,19 @@ export const PropertiesPage: React.FC = () => {
                 No documents uploaded for this parcel yet.
               </p>
             ) : (
-              <div className="flex flex-col gap-2 max-h-80 overflow-y-auto">
+              <div className="flex flex-col gap-2 max-h-60 overflow-y-auto">
                 {propDocs.map((doc) => (
                   <div
                     key={doc.id}
                     className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-3 flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
-                      <p className="font-mono text-xs truncate">{doc.fileName}</p>
-                      <span className="text-[11px] text-light-on-surface-variant">
+                      <p className="font-mono text-xs truncate">
+                        {doc.customLabel ? `${doc.customLabel} (${doc.fileName})` : doc.fileName}
+                      </p>
+                      <span className="text-[11px] text-light-on-surface-variant block">
                         {doc.documentType} • {doc.reviewStatus}
+                        {doc.note ? ` • ${doc.note}` : ''}
                       </span>
                     </div>
                     <button
@@ -615,6 +722,58 @@ export const PropertiesPage: React.FC = () => {
                 ))}
               </div>
             )}
+
+            <form
+              onSubmit={handleUploadPropertyDoc}
+              className="pt-3 border-t border-light-outline dark:border-dark-outline flex flex-col gap-2 text-xs"
+            >
+              <span className="font-label font-semibold text-deep-emerald dark:text-luminous-mint">
+                Upload Additional Document
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  value={uploadDocType}
+                  onChange={(e) => setUploadDocType(e.target.value as DocumentType)}
+                  className="px-2.5 py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant"
+                >
+                  <option value="PROPERTY_RECORD">7/12 Extract</option>
+                  <option value="OWNERSHIP_DOCUMENT">Sale Deed</option>
+                  <option value="TAX_RECEIPT">Tax Receipt</option>
+                  <option value="SURVEY_MAP">Survey Map</option>
+                  <option value="NA_ORDER">NA Order</option>
+                  <option value="OTHER">Other</option>
+                </select>
+                <input
+                  type="text"
+                  value={uploadDocLabel}
+                  onChange={(e) => setUploadDocLabel(e.target.value)}
+                  placeholder="Document Label (e.g. Mutated 7/12)"
+                  className="px-2.5 py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant"
+                />
+              </div>
+              <input
+                type="text"
+                value={uploadDocNote}
+                onChange={(e) => setUploadDocNote(e.target.value)}
+                placeholder="Optional note..."
+                className="px-2.5 py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <input
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                  className="text-[11px] flex-1"
+                />
+                <button
+                  type="submit"
+                  disabled={!uploadFile || uploadingDoc}
+                  className="px-4 py-1.5 rounded-full bg-forest-slate dark:bg-luminous-mint text-on-forest-slate dark:text-on-luminous-mint font-label font-semibold disabled:opacity-45"
+                >
+                  {uploadingDoc ? 'Uploading...' : 'Upload'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -623,6 +782,8 @@ export const PropertiesPage: React.FC = () => {
         documentId={viewingDoc?.id || null}
         fileName={viewingDoc?.fileName}
         mimeType={viewingDoc?.mimeType}
+        customLabel={viewingDoc?.customLabel}
+        note={viewingDoc?.note}
         onClose={handleCloseDocModal}
       />
 
