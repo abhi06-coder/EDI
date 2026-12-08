@@ -583,29 +583,22 @@ async function main() {
       developmentFeeInr: priyaDcr.developmentFeeInr,
       dcrComplianceReport: priyaDcr as unknown as object,
       aiScrutinyReport: {
-        engine: 'UDCPR_DETERMINISTIC_FALLBACK',
-        analyzedAt: now.toISOString(),
+        engine: 'DETERMINISTIC_FALLBACK',
         trustScore: 91,
         riskLevel: 'LOW',
-        complianceStatus: 'COMPLIANT',
-        summary:
-          'Proposed G+3 residential plan (FSI 0.40 <= permissible 1.50 on 12m road) complies with Maharashtra UDCPR norms. Title is clear with Bhu-Aadhaar ULPIN and 10% green FSI incentives unlocked.',
-        legalChecks: [
-          'Parcel verification APPROVED & 14-digit ULPIN active',
-          'Encumbrance Status CLEAR (No mortgage, court stay, or govt freeze)',
-          'NA Residential Zone clearance matches proposed construction',
-        ],
-        redFlags: [],
+        extractedMetadata: {
+          surveyNumberFound: '142/B-2',
+          areaMentioned: '6070.28 sq.m',
+          architectVerified: true,
+          documentCountAnalyzed: 2,
+        },
+        discrepancies: [],
         recommendations: [
           'Verify licensed architect stamp on Sahyadri_Eco_Residency_Plan_142_B2.pdf before recommending Commencement Certificate (CC).',
         ],
-        documentHighlights: [
-          {
-            fileName: 'Sahyadri_Eco_Residency_Plan_142_B2.pdf',
-            documentType: 'BUILDING_PLAN',
-            finding: 'Uploaded architectural plan matched against UDCPR FSI and setback constraints.',
-          },
-        ],
+        executiveBrief:
+          'Proposed G+3 residential plan (FSI 0.40 <= permissible 2.00 on 12m road) complies with Maharashtra UDCPR norms. Title is clear with Bhu-Aadhaar ULPIN and 10% green FSI incentives unlocked.',
+        analyzedAt: now.toISOString(),
       },
       supportingDocIds: [priyaDoc1.id, priyaPlanDoc.id],
       status: 'SUBMITTED',

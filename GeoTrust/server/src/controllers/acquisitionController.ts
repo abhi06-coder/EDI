@@ -62,6 +62,7 @@ export interface AcquisitionParcelImpact {
   district: string;
   state: string;
   verificationStatus: string;
+  encumbranceStatus: string;
   totalParcelAreaSqm: number;
   totalParcelAreaGuntha: number;
   affectedAreaSqm: number;
@@ -127,6 +128,7 @@ interface ActivePropertyRow {
   polygon: Feature<Polygon>;
   totalParcelAreaSqm: number;
   verificationStatus: string;
+  encumbranceStatus: string;
   owner: {
     id: string;
     fullName: string;
@@ -191,6 +193,7 @@ async function fetchActiveProperties(): Promise<ActivePropertyRow[]> {
       state: true,
       latitude: true,
       longitude: true,
+      encumbranceStatus: true,
       boundary: true,
       owner: {
         select: {
@@ -234,6 +237,7 @@ async function fetchActiveProperties(): Promise<ActivePropertyRow[]> {
       polygon: poly,
       totalParcelAreaSqm,
       verificationStatus: prop.applications[0]?.status || 'REGISTERED',
+      encumbranceStatus: prop.encumbranceStatus || 'CLEAR',
       owner: prop.owner,
     });
   }
@@ -420,6 +424,7 @@ function analyzeAcquisitionAgainstParcels(params: {
         district: prop.district,
         state: prop.state,
         verificationStatus: prop.verificationStatus,
+        encumbranceStatus: prop.encumbranceStatus,
         totalParcelAreaSqm,
         totalParcelAreaGuntha,
         affectedAreaSqm,
@@ -1148,6 +1153,7 @@ export const deleteAcquisition = async (req: AuthRequest, res: Response) => {
     }
 
     await prisma.$transaction([
+      prisma.acquisitionClaim.deleteMany({ where: { acquisitionId: acq.id } }),
       prisma.governmentAcquisition.delete({ where: { id: acq.id } }),
       prisma.auditLog.create({
         data: {
@@ -1167,5 +1173,289 @@ export const deleteAcquisition = async (req: AuthRequest, res: Response) => {
   } catch (err) {
     console.error('deleteAcquisition error:', err);
     return sendError(res, 'Failed to delete acquisition project', 500);
+  }
+};
+
+export const getAcquisitionClaims = async (req: AuthRequest, res: Response) => {
+  try {
+    const where: Record<string, unknown> = { acquisitionId: req.params.id };
+    if (req.user!.role === 'USER') {
+      where.ownerId = req.user!.id;
+    }
+
+    const claims = await prisma.acquisitionClaim.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        property: {
+          select: {
+            id: true,
+            surveyNumber: true,
+            ulpin: true,
+            encumbranceStatus: true,
+          },
+        },
+        owner: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            isKycVerified: true,
+          },
+        },
+      },
+    });
+
+    return sendSuccess(res, 'Acquisition claims retrieved', claims);
+  } catch (err) {
+    console.error('getAcquisitionClaims error:', err);
+    return sendError(res, 'Failed to load acquisition claims', 500);
+  }
+};
+
+export const submitAcquisitionClaim = async (
+  req: AuthRequest,
+  res: Response
+) => {
+  try {
+    const { propertyId, claimType, bankAccountMasked, ifscCode, remarks } =
+      req.body as {
+        propertyId?: string;
+        claimType?: string;
+        bankAccountMasked?: string;
+        ifscCode?: string;
+        remarks?: string;
+      };
+
+    if (!propertyId) {
+      return sendError(res, 'propertyId is required', 400);
+    }
+
+    const validClaimType =
+      claimType === 'OBJECTION_ENHANCEMENT'
+        ? 'OBJECTION_ENHANCEMENT'
+        : 'COMPENSATION_ACCEPTANCE';
+
+    const [acquisition, property] = await Promise.all([
+      prisma.governmentAcquisition.findUnique({
+        where: { id: req.params.id },
+      }),
+      prisma.property.findUnique({ where: { id: propertyId } }),
+    ]);
+
+    if (!acquisition) {
+      return sendError(res, 'Government acquisition project not found', 404);
+    }
+    if (!property) {
+      return sendError(res, 'Affected parcel not found', 404);
+    }
+    if (property.ownerId !== req.user!.id) {
+      return sendError(
+        res,
+        'You can only file a compensation claim for your own affected parcel.',
+        403
+      );
+    }
+
+    const claim = await prisma.$transaction(async (tx) => {
+      const created = await tx.acquisitionClaim.create({
+        data: {
+          acquisitionId: acquisition.id,
+          propertyId: property.id,
+          ownerId: req.user!.id,
+          claimType: validClaimType,
+          bankAccountMasked:
+            typeof bankAccountMasked === 'string' && bankAccountMasked.trim()
+              ? bankAccountMasked.trim()
+              : null,
+          ifscCode:
+            typeof ifscCode === 'string' && ifscCode.trim()
+              ? ifscCode.trim().toUpperCase()
+              : null,
+          remarks:
+            typeof remarks === 'string' && remarks.trim()
+              ? remarks.trim()
+              : null,
+          payoutStatus: 'PENDING_REVIEW',
+        },
+        include: {
+          property: {
+            select: {
+              id: true,
+              surveyNumber: true,
+              ulpin: true,
+              encumbranceStatus: true,
+            },
+          },
+          owner: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              isKycVerified: true,
+            },
+          },
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: req.user!.id,
+          action: 'SUBMIT_ACQUISITION_CLAIM',
+          entityType: 'ACQUISITION_CLAIM',
+          entityId: created.id,
+          details: {
+            acquisitionId: acquisition.id,
+            projectName: acquisition.projectName,
+            surveyNumber: property.surveyNumber,
+            claimType: validClaimType,
+          },
+        },
+      });
+
+      const reviewers = await tx.user.findMany({
+        where: {
+          isActive: true,
+          role: { in: ['VERIFICATION_OFFICER', 'ADMIN'] },
+        },
+        select: { id: true },
+      });
+      if (reviewers.length > 0) {
+        await tx.notification.createMany({
+          data: reviewers.map((r) => ({
+            userId: r.id,
+            title: 'New Acquisition Claim Filed',
+            message: `${req.user!.fullName} submitted a ${validClaimType.replace(
+              /_/g,
+              ' '
+            )} claim for Survey ${property.surveyNumber} (${acquisition.projectName}).`,
+          })),
+        });
+      }
+
+      return created;
+    });
+
+    return sendSuccess(res, 'Acquisition claim submitted successfully', claim, 201);
+  } catch (err) {
+    console.error('submitAcquisitionClaim error:', err);
+    return sendError(res, 'Failed to submit acquisition claim', 500);
+  }
+};
+
+export const resolveAcquisitionClaim = async (
+  req: AuthRequest,
+  res: Response
+) => {
+  try {
+    const {
+      payoutStatus,
+      bonusStructureInr,
+      utrNumber,
+      officerResolution,
+    } = req.body as {
+      payoutStatus?: string;
+      bonusStructureInr?: number | string;
+      utrNumber?: string;
+      officerResolution?: string;
+    };
+
+    const allowed = new Set([
+      'APPROVED_FOR_DISBURSAL',
+      'DISBURSED',
+      'DISPUTED',
+    ]);
+    if (!payoutStatus || !allowed.has(payoutStatus)) {
+      return sendError(
+        res,
+        'payoutStatus must be APPROVED_FOR_DISBURSAL, DISBURSED, or DISPUTED',
+        400
+      );
+    }
+
+    const existing = await prisma.acquisitionClaim.findUnique({
+      where: { id: req.params.claimId },
+      include: {
+        acquisition: { select: { projectName: true } },
+        property: { select: { surveyNumber: true } },
+      },
+    });
+    if (!existing) {
+      return sendError(res, 'Acquisition claim not found', 404);
+    }
+
+    const bonus = Math.max(0, Number(bonusStructureInr) || 0);
+    const utr =
+      typeof utrNumber === 'string' && utrNumber.trim()
+        ? utrNumber.trim()
+        : null;
+    const resolutionText =
+      typeof officerResolution === 'string' && officerResolution.trim()
+        ? officerResolution.trim()
+        : null;
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const saved = await tx.acquisitionClaim.update({
+        where: { id: existing.id },
+        data: {
+          payoutStatus,
+          bonusStructureInr: bonus,
+          utrNumber: utr,
+          officerResolution: resolutionText,
+        },
+        include: {
+          property: {
+            select: {
+              id: true,
+              surveyNumber: true,
+              ulpin: true,
+              encumbranceStatus: true,
+            },
+          },
+          owner: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              isKycVerified: true,
+            },
+          },
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: req.user!.id,
+          action: 'RESOLVE_ACQUISITION_CLAIM',
+          entityType: 'ACQUISITION_CLAIM',
+          entityId: existing.id,
+          details: {
+            payoutStatus,
+            bonusStructureInr: bonus,
+            utrNumber: utr,
+            officerResolution: resolutionText,
+          },
+        },
+      });
+
+      await tx.notification.create({
+        data: {
+          userId: existing.ownerId,
+          title: `Acquisition Claim: ${payoutStatus.replace(/_/g, ' ')}`,
+          message: `Your claim for Survey ${existing.property.surveyNumber} (${
+            existing.acquisition.projectName
+          }) was updated to ${payoutStatus.replace(/_/g, ' ')}.${
+            utr ? ` UTR: ${utr}.` : ''
+          }`,
+        },
+      });
+
+      return saved;
+    });
+
+    return sendSuccess(res, 'Acquisition claim resolved', updated);
+  } catch (err) {
+    console.error('resolveAcquisitionClaim error:', err);
+    return sendError(res, 'Failed to resolve acquisition claim', 500);
   }
 };

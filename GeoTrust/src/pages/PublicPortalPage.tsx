@@ -6,6 +6,37 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { PropertyMap } from '../components/map/PropertyMap';
 
+function parseChaturseem(
+  raw: unknown
+): { north?: string; south?: string; east?: string; west?: string } | null {
+  if (!raw) return null;
+  let obj: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== 'object') return null;
+  const rec = obj as Record<string, unknown>;
+  const normalized = {
+    north: typeof rec.north === 'string' ? rec.north.trim() : undefined,
+    south: typeof rec.south === 'string' ? rec.south.trim() : undefined,
+    east: typeof rec.east === 'string' ? rec.east.trim() : undefined,
+    west: typeof rec.west === 'string' ? rec.west.trim() : undefined,
+  };
+  if (
+    !normalized.north &&
+    !normalized.south &&
+    !normalized.east &&
+    !normalized.west
+  ) {
+    return null;
+  }
+  return normalized;
+}
+
 export const PublicPortalPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQuery =
@@ -70,6 +101,12 @@ export const PublicPortalPage: React.FC = () => {
           updatedAt: '',
         },
       ]
+    : [];
+
+  const selectedChaturseem = selected ? parseChaturseem(selected.chaturseem) : null;
+  const selectedEncumbranceStatus = selected?.encumbranceStatus || 'CLEAR';
+  const sanctionedPermits = Array.isArray(selected?.sanctionedBuildingPermits)
+    ? selected!.sanctionedBuildingPermits
     : [];
 
   return (
@@ -140,12 +177,12 @@ export const PublicPortalPage: React.FC = () => {
                       : 'bg-light-surface-container dark:bg-dark-surface-container border-light-outline dark:border-dark-outline hover:border-mint-emerald/60'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-title-md font-bold">
-                      Survey {item.surveyNumber}
-                    </span>
-                    <StatusBadge status={item.encumbranceStatus} />
-                  </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-title-md font-bold">
+                        Survey {item.surveyNumber}
+                      </span>
+                      <StatusBadge status={item.encumbranceStatus || 'CLEAR'} />
+                    </div>
                   <p className="font-mono text-xs text-deep-emerald dark:text-luminous-mint mt-1">
                     ULPIN: {item.ulpin || 'Pending Mint'}
                   </p>
@@ -183,33 +220,41 @@ export const PublicPortalPage: React.FC = () => {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status={selected.verificationStatus} />
-                  <StatusBadge status={selected.encumbranceStatus} />
+                  <StatusBadge status={selected.verificationStatus || 'UNVERIFIED'} />
+                  <StatusBadge status={selectedEncumbranceStatus} />
                 </div>
               </header>
 
               {/* Title & Encumbrance Shield */}
               <div
                 className={`rounded-xl p-4 border text-xs ${
-                  selected.encumbranceStatus === 'CLEAR'
+                  selectedEncumbranceStatus === 'CLEAR'
                     ? 'bg-soft-sage/55 dark:bg-luminous-mint/10 border-mint-emerald/40 text-on-soft-sage dark:text-luminous-mint'
                     : 'bg-soft-coral/60 dark:bg-soft-coral/15 border-[#EF4444]/45 text-on-soft-coral dark:text-soft-coral'
                 }`}
               >
                 <div className="font-headline text-title-md flex items-center gap-2">
                   <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                    {selected.encumbranceStatus === 'CLEAR' ? 'shield' : 'gpp_bad'}
+                    {selectedEncumbranceStatus === 'CLEAR' ? 'shield' : 'gpp_bad'}
                   </span>
                   <span>
                     Title &amp; Encumbrance Shield:{' '}
-                    {selected.encumbranceStatus.replace(/_/g, ' ')}
+                    {selectedEncumbranceStatus.replace(/_/g, ' ')}
                   </span>
                 </div>
                 {selected.encumbranceSummary && (
                   <p className="mt-1 font-mono">
-                    Authority/Bank: {selected.encumbranceSummary.authorityOrBank} •
-                    Ref: {selected.encumbranceSummary.referenceNo} —{' '}
-                    {selected.encumbranceSummary.remarks}
+                    {[
+                      selected.encumbranceSummary.authorityOrBank
+                        ? `Authority/Bank: ${selected.encumbranceSummary.authorityOrBank}`
+                        : null,
+                      selected.encumbranceSummary.referenceNo
+                        ? `Ref: ${selected.encumbranceSummary.referenceNo}`
+                        : null,
+                      selected.encumbranceSummary.remarks || null,
+                    ]
+                      .filter(Boolean)
+                      .join(' • ')}
                   </p>
                 )}
               </div>
@@ -221,20 +266,24 @@ export const PublicPortalPage: React.FC = () => {
                     Area
                   </span>
                   <strong className="font-mono">
-                    {selected.area} {selected.areaUnit}
+                    {selected.area ?? '—'} {selected.areaUnit || ''}
                   </strong>
                 </div>
                 <div className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline p-3">
                   <span className="text-light-on-surface-variant block">
                     Occupancy Class
                   </span>
-                  <strong className="font-mono">{selected.occupancyClass}</strong>
+                  <strong className="font-mono">
+                    {selected.occupancyClass || 'CLASS_I'}
+                  </strong>
                 </div>
                 <div className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline p-3">
                   <span className="text-light-on-surface-variant block">
                     Land Use Type
                   </span>
-                  <strong className="font-mono">{selected.landUseType}</strong>
+                  <strong className="font-mono">
+                    {selected.landUseType || 'AGRICULTURAL_DRYLAND'}
+                  </strong>
                 </div>
                 <div className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline p-3">
                   <span className="text-light-on-surface-variant block">
@@ -246,16 +295,16 @@ export const PublicPortalPage: React.FC = () => {
                 </div>
               </div>
 
-              {selected.chaturseem && (
+              {selectedChaturseem && (
                 <div className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline p-3 text-xs">
                   <span className="font-label font-semibold block mb-1">
                     Chaturseem (4-Side Adjoining Boundaries)
                   </span>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]">
-                    <span>N: {selected.chaturseem.north || '—'}</span>
-                    <span>S: {selected.chaturseem.south || '—'}</span>
-                    <span>E: {selected.chaturseem.east || '—'}</span>
-                    <span>W: {selected.chaturseem.west || '—'}</span>
+                    <span>N: {selectedChaturseem.north || '—'}</span>
+                    <span>S: {selectedChaturseem.south || '—'}</span>
+                    <span>E: {selectedChaturseem.east || '—'}</span>
+                    <span>W: {selectedChaturseem.west || '—'}</span>
                   </div>
                 </div>
               )}
@@ -271,15 +320,15 @@ export const PublicPortalPage: React.FC = () => {
               <div className="flex flex-col gap-2">
                 <h3 className="font-headline text-title-md">
                   Sanctioned Building Permissions (CC / OC) (
-                  {selected.sanctionedBuildingPermits.length})
+                  {sanctionedPermits.length})
                 </h3>
-                {selected.sanctionedBuildingPermits.length === 0 ? (
+                {sanctionedPermits.length === 0 ? (
                   <p className="text-xs text-light-on-surface-variant">
                     No sanctioned building permits recorded for this parcel.
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {selected.sanctionedBuildingPermits.map((bp) => (
+                    {sanctionedPermits.map((bp) => (
                       <div
                         key={bp.id}
                         className="rounded-lg bg-soft-sage/40 dark:bg-luminous-mint/10 border border-mint-emerald/35 p-3 text-xs"
@@ -290,8 +339,9 @@ export const PublicPortalPage: React.FC = () => {
                         </div>
                         <p className="font-semibold mt-1">{bp.projectTitle}</p>
                         <p className="font-mono text-[11px] text-light-on-surface-variant mt-0.5">
-                          FSI {bp.proposedFsi}/{bp.permissibleFsi} •{' '}
-                          {bp.numberOfFloors} Floors
+                          FSI {(Number(bp.proposedFsi) || 0).toFixed(2)}/
+                          {(Number(bp.permissibleFsi) || 1.1).toFixed(2)} •{' '}
+                          {bp.numberOfFloors || 1} Floors
                         </p>
                       </div>
                     ))}

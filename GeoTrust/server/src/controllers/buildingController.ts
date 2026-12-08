@@ -352,6 +352,7 @@ export const submitBuildingPermission = async (
           supportingDocIds: parsed.supportingDocIds as unknown as object,
           status: 'SUBMITTED',
         },
+        include: BUILDING_PERMIT_INCLUDE,
       });
 
       await tx.auditLog.create({
@@ -403,6 +404,36 @@ export const submitBuildingPermission = async (
   }
 };
 
+const BUILDING_PERMIT_INCLUDE = {
+  property: {
+    select: {
+      id: true,
+      surveyNumber: true,
+      ulpin: true,
+      village: true,
+      taluka: true,
+      district: true,
+      state: true,
+      area: true,
+      areaUnit: true,
+      landUseType: true,
+      occupancyClass: true,
+      encumbranceStatus: true,
+      boundary: true,
+    },
+  },
+  applicant: {
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      isKycVerified: true,
+    },
+  },
+  reviewedBy: { select: { id: true, fullName: true } },
+  approvedBy: { select: { id: true, fullName: true } },
+} as const;
+
 export const getBuildingPermissions = async (
   req: AuthRequest,
   res: Response
@@ -414,33 +445,7 @@ export const getBuildingPermissions = async (
     const permits = await prisma.buildingPermission.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      include: {
-        property: {
-          select: {
-            id: true,
-            surveyNumber: true,
-            ulpin: true,
-            village: true,
-            taluka: true,
-            district: true,
-            state: true,
-            landUseType: true,
-            occupancyClass: true,
-            encumbranceStatus: true,
-            boundary: true,
-          },
-        },
-        applicant: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            isKycVerified: true,
-          },
-        },
-        reviewedBy: { select: { id: true, fullName: true } },
-        approvedBy: { select: { id: true, fullName: true } },
-      },
+      include: BUILDING_PERMIT_INCLUDE,
     });
 
     const allDocIds = Array.from(
@@ -476,11 +481,18 @@ export const getBuildingPermissions = async (
       const ids = Array.isArray(p.supportingDocIds)
         ? p.supportingDocIds.filter((id): id is string => typeof id === 'string')
         : [];
+      const hydratedDocs = ids
+        .map((id) => docMap.get(id))
+        .filter((d): d is NonNullable<typeof d> => Boolean(d));
       return {
         ...p,
-        supportingDocuments: ids
-          .map((id) => docMap.get(id))
-          .filter((d): d is NonNullable<typeof d> => Boolean(d)),
+        property: p.property
+          ? {
+              ...p.property,
+              areaSqm: computePlotAreaSqm(p.property),
+            }
+          : p.property,
+        supportingDocuments: hydratedDocs,
       };
     });
 
@@ -499,7 +511,7 @@ export const getBuildingPermissionById = async (
     const permit = await prisma.buildingPermission.findUnique({
       where: { id: req.params.id },
       include: {
-        property: true,
+        ...BUILDING_PERMIT_INCLUDE,
         applicant: {
           select: {
             id: true,
@@ -509,8 +521,6 @@ export const getBuildingPermissionById = async (
             isKycVerified: true,
           },
         },
-        reviewedBy: { select: { id: true, fullName: true } },
-        approvedBy: { select: { id: true, fullName: true } },
       },
     });
 
@@ -547,6 +557,12 @@ export const getBuildingPermissionById = async (
 
     return sendSuccess(res, 'Building permission dossier retrieved', {
       ...permit,
+      property: permit.property
+        ? {
+            ...permit.property,
+            areaSqm: computePlotAreaSqm(permit.property),
+          }
+        : permit.property,
       supportingDocuments,
     });
   } catch (err) {
@@ -598,6 +614,7 @@ export const officerScrutinyBuildingPermission = async (
           reviewedById: req.user!.id,
           officerRemarks: remarksText,
         },
+        include: BUILDING_PERMIT_INCLUDE,
       });
 
       await tx.auditLog.create({
@@ -706,6 +723,7 @@ export const authorityDecisionBuildingPermission = async (
           ccIssuedAt:
             decision === 'COMMENCEMENT_APPROVED' ? new Date() : undefined,
         },
+        include: BUILDING_PERMIT_INCLUDE,
       });
 
       await tx.auditLog.create({
@@ -864,6 +882,7 @@ export const updateBuildingStage = async (req: AuthRequest, res: Response) => {
               ? remarksText
               : undefined,
         },
+        include: BUILDING_PERMIT_INCLUDE,
       });
 
       await tx.auditLog.create({

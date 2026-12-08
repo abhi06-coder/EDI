@@ -247,6 +247,7 @@ export interface AffectedParcelImpact {
   district: string;
   state: string;
   verificationStatus: string;
+  encumbranceStatus?: string;
   totalParcelAreaSqm: number;
   totalParcelAreaGuntha: number;
   affectedAreaSqm: number;
@@ -341,6 +342,7 @@ export interface AcquisitionParcelImpact {
   district: string;
   state: string;
   verificationStatus: string;
+  encumbranceStatus?: string;
   totalParcelAreaSqm: number;
   totalParcelAreaGuntha: number;
   affectedAreaSqm: number;
@@ -425,6 +427,40 @@ export interface GovernmentAcquisition {
   createdAt: string;
   updatedAt: string;
   summary?: AcquisitionSummary;
+}
+
+export interface AcquisitionClaim {
+  id: string;
+  acquisitionId: string;
+  propertyId: string;
+  ownerId: string;
+  claimType: 'COMPENSATION_ACCEPTANCE' | 'OBJECTION_ENHANCEMENT' | string;
+  remarks?: string | null;
+  bonusStructureInr: number;
+  bankAccountMasked?: string | null;
+  ifscCode?: string | null;
+  payoutStatus:
+    | 'PENDING_REVIEW'
+    | 'APPROVED_FOR_DISBURSAL'
+    | 'DISBURSED'
+    | 'DISPUTED'
+    | string;
+  utrNumber?: string | null;
+  officerResolution?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  property?: {
+    id: string;
+    surveyNumber: string;
+    ulpin?: string | null;
+    encumbranceStatus?: string;
+  };
+  owner?: {
+    id: string;
+    fullName: string;
+    email: string;
+    isKycVerified?: boolean;
+  };
 }
 
 export type ConstructionType =

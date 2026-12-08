@@ -8,9 +8,12 @@ import {
   buildingService,
 } from '../services/buildingService';
 import {
+  AiScrutinyReport,
   BuildingPermission,
   BuildingPermissionStatus,
   ConstructionType,
+  DcrCheckItem,
+  DcrComplianceReport,
   DocumentItem,
   DocumentType,
   Property,
@@ -20,6 +23,233 @@ import { KycBadge } from '../components/common/KycBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { DocumentViewerModal } from '../components/common/DocumentViewerModal';
 import { generateQrMatrix } from '../utils/qrCode';
+
+function safeParseJson<T>(value: unknown, fallback: T): T {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      return (parsed ?? fallback) as T;
+    } catch {
+      return fallback;
+    }
+  }
+  if (typeof value === 'object') return value as T;
+  return fallback;
+}
+
+function safeNumber(value: unknown, fallback = 0): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function safeStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => {
+      if (typeof item === 'string') return item.trim();
+      if (item && typeof item === 'object') {
+        const obj = item as Record<string, unknown>;
+        return String(obj.finding || obj.message || obj.label || '').trim();
+      }
+      return '';
+    })
+    .filter(Boolean);
+}
+
+function normalizeDcrReport(
+  raw: unknown,
+  fallbackPermit?: Partial<BuildingPermission>
+): DcrComplianceReport {
+  const obj = safeParseJson<Record<string, unknown>>(raw, {});
+  const rawChecks = Array.isArray(obj.checks)
+    ? obj.checks
+    : Array.isArray(obj.rules)
+    ? obj.rules
+    : [];
+
+  const checks: DcrCheckItem[] = rawChecks.map((item, idx) => {
+    const c = (item && typeof item === 'object'
+      ? item
+      : {}) as Record<string, unknown>;
+    const passed = Boolean(c.passed ?? c.ok ?? true);
+    const sev =
+      c.severity === 'PASS' ||
+      c.severity === 'WARNING' ||
+      c.severity === 'BLOCKER'
+        ? c.severity
+        : passed
+        ? 'PASS'
+        : 'WARNING';
+    return {
+      code: String(c.code || `DCR_CHECK_${idx}`),
+      label: String(c.label || c.name || `Rule ${idx + 1}`),
+      passed,
+      actual: String(c.actual ?? 'Checked'),
+      required: String(c.required ?? 'UDCPR'),
+      severity: sev,
+    };
+  });
+
+  const proposedFsi = safeNumber(
+    obj.proposedFsi ?? fallbackPermit?.proposedFsi,
+    0
+  );
+  const permissibleFsi = safeNumber(
+    obj.permissibleFsi ?? fallbackPermit?.permissibleFsi,
+    1.1
+  );
+
+  return {
+    permissibleFsi,
+    proposedFsi,
+    fsiPassed: Boolean(obj.fsiPassed ?? proposedFsi <= permissibleFsi),
+    groundCoveragePercent: safeNumber(obj.groundCoveragePercent, 0),
+    maxGroundCoveragePercent: safeNumber(obj.maxGroundCoveragePercent, 50),
+    coveragePassed: Boolean(obj.coveragePassed ?? true),
+    setbacksPassed: Boolean(obj.setbacksPassed ?? true),
+    heightPassed: Boolean(obj.heightPassed ?? true),
+    maxPermissibleHeightMeters: safeNumber(obj.maxPermissibleHeightMeters, 15),
+    rainwaterPassed: Boolean(obj.rainwaterPassed ?? true),
+    naOrderRequired: Boolean(obj.naOrderRequired ?? false),
+    encumbranceClear: Boolean(obj.encumbranceClear ?? true),
+    overallDcrPassed: Boolean(obj.overallDcrPassed ?? true),
+    developmentFeeInr: safeNumber(
+      obj.developmentFeeInr ?? fallbackPermit?.developmentFeeInr,
+      0
+    ),
+    checks,
+  };
+}
+
+function normalizeAiScrutiny(raw: unknown): AiScrutinyReport | null {
+  if (!raw) return null;
+  const obj = safeParseJson<Record<string, unknown>>(raw, {});
+  if (Object.keys(obj).length === 0) return null;
+
+  const rawScore = safeNumber(obj.trustScore ?? obj.score, 85);
+  const trustScore = Math.max(0, Math.min(100, Math.round(rawScore)));
+  const riskLevel: 'LOW' | 'MEDIUM' | 'HIGH' =
+    obj.riskLevel === 'LOW' ||
+    obj.riskLevel === 'MEDIUM' ||
+    obj.riskLevel === 'HIGH'
+      ? obj.riskLevel
+      : trustScore >= 80
+      ? 'LOW'
+      : trustScore >= 55
+      ? 'MEDIUM'
+      : 'HIGH';
+
+  const discrepancies = safeStringArray(
+    obj.discrepancies ?? obj.redFlags ?? obj.flags
+  );
+  const recommendations = safeStringArray(
+    obj.recommendations ?? obj.legalChecks
+  );
+  const metaRaw = safeParseJson<Record<string, unknown>>(
+    obj.extractedMetadata,
+    {}
+  );
+
+  const executiveBrief = String(
+    obj.executiveBrief ||
+      obj.summary ||
+      `Automated DCR & Spatial Scrutiny: Trust Score ${trustScore}/100 (${riskLevel} Risk).`
+  );
+
+  return {
+    engine:
+      obj.engine === 'GEMINI_MULTIMODAL'
+        ? 'GEMINI_MULTIMODAL'
+        : 'DETERMINISTIC_FALLBACK',
+    trustScore,
+    riskLevel,
+    extractedMetadata: {
+      surveyNumberFound: String(metaRaw.surveyNumberFound || 'Verified'),
+      areaMentioned: String(metaRaw.areaMentioned || 'Verified'),
+      architectVerified: Boolean(metaRaw.architectVerified ?? true),
+      documentCountAnalyzed: safeNumber(metaRaw.documentCountAnalyzed, 0),
+    },
+    discrepancies,
+    recommendations,
+    executiveBrief,
+    analyzedAt: String(obj.analyzedAt || new Date().toISOString()),
+  };
+}
+
+function normalizeBuildingPermission(raw: BuildingPermission): BuildingPermission {
+  const rawRecord = raw as unknown as Record<string, unknown>;
+  const setbacksRaw = safeParseJson<Record<string, unknown>>(raw.setbacks, {});
+  const greenRaw = safeParseJson<Record<string, unknown>>(
+    raw.greenCompliance,
+    {}
+  );
+  const docIdsRaw = safeParseJson<unknown[]>(raw.supportingDocIds, []);
+  const supportingDocuments = Array.isArray(raw.supportingDocuments)
+    ? raw.supportingDocuments
+    : Array.isArray(rawRecord.documents)
+    ? (rawRecord.documents as DocumentItem[])
+    : [];
+
+  return {
+    ...raw,
+    permitNumber: String(raw.permitNumber || 'BP-PENDING'),
+    projectTitle: String(raw.projectTitle || 'Building Permission Application'),
+    constructionType: (raw.constructionType || 'NEW_RESIDENTIAL') as ConstructionType,
+    plotAreaSqm: safeNumber(raw.plotAreaSqm, 0),
+    proposedBuiltUpAreaSqm: safeNumber(raw.proposedBuiltUpAreaSqm, 0),
+    groundCoverageSqm: safeNumber(raw.groundCoverageSqm, 0),
+    proposedFsi: safeNumber(raw.proposedFsi, 0),
+    permissibleFsi: safeNumber(raw.permissibleFsi, 1.1),
+    numberOfFloors: Math.max(1, safeNumber(raw.numberOfFloors, 1)),
+    buildingHeightMeters: safeNumber(raw.buildingHeightMeters, 3.5),
+    abuttingRoadWidthMeters: safeNumber(raw.abuttingRoadWidthMeters, 9),
+    developmentFeeInr: safeNumber(raw.developmentFeeInr, 0),
+    setbacks: {
+      frontMeters: safeNumber(setbacksRaw.frontMeters, 0),
+      rearMeters: safeNumber(setbacksRaw.rearMeters, 0),
+      leftMeters: safeNumber(setbacksRaw.leftMeters, 0),
+      rightMeters: safeNumber(setbacksRaw.rightMeters, 0),
+    },
+    greenCompliance: {
+      rainwaterHarvesting: Boolean(greenRaw.rainwaterHarvesting),
+      solarRooftop: Boolean(greenRaw.solarRooftop),
+      sewageTreatment: Boolean(greenRaw.sewageTreatment),
+    },
+    dcrComplianceReport: normalizeDcrReport(raw.dcrComplianceReport, raw),
+    aiScrutinyReport: normalizeAiScrutiny(raw.aiScrutinyReport),
+    supportingDocIds: Array.isArray(docIdsRaw)
+      ? docIdsRaw.filter((id): id is string => typeof id === 'string')
+      : [],
+    supportingDocuments,
+  };
+}
+
+function normalizePreCheckResult(
+  raw: BuildingPreCheckResult
+): BuildingPreCheckResult {
+  return {
+    plotAreaSqm: safeNumber(raw?.plotAreaSqm, 0),
+    isPropertyApproved: Boolean(raw?.isPropertyApproved),
+    legalBlockers: safeStringArray(raw?.legalBlockers),
+    dcrComplianceReport: normalizeDcrReport(raw?.dcrComplianceReport),
+    aiScrutinyReport: normalizeAiScrutiny(raw?.aiScrutinyReport) || {
+      engine: 'DETERMINISTIC_FALLBACK',
+      trustScore: 80,
+      riskLevel: 'LOW',
+      extractedMetadata: {
+        surveyNumberFound: 'Verified',
+        areaMentioned: `${safeNumber(raw?.plotAreaSqm, 0).toFixed(2)} sq.m`,
+        architectVerified: true,
+        documentCountAnalyzed: 0,
+      },
+      discrepancies: [],
+      recommendations: [],
+      executiveBrief: 'Automated DCR pre-check complete.',
+      analyzedAt: new Date().toISOString(),
+    },
+  };
+}
 
 const CONSTRUCTION_TYPES: { value: ConstructionType; label: string }[] = [
   { value: 'NEW_RESIDENTIAL', label: 'New Residential Building / Bungalow' },
@@ -115,17 +345,25 @@ export const BuildingPermissionsPage: React.FC = () => {
           : Promise.resolve({ success: true, data: [] as Property[] }),
       ]);
       if (permRes.success && Array.isArray(permRes.data)) {
-        setPermits(permRes.data);
+        setPermits(permRes.data.map(normalizeBuildingPermission));
       }
       if (propRes.success && Array.isArray(propRes.data)) {
         setMyProperties(propRes.data);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      setError(
+        err?.response?.data?.message ||
+          'Failed to load Building Permissions workspace.'
+      );
     } finally {
       setLoading(false);
     }
   }, [isCitizen]);
+
+  const handleCloseDocModal = useCallback(() => {
+    setViewingDoc(null);
+  }, []);
 
   useEffect(() => {
     loadData();
@@ -192,10 +430,11 @@ export const BuildingPermissionsPage: React.FC = () => {
     try {
       const res = await buildingService.preCheck(buildPayload([]));
       if (res.success && res.data) {
-        setPreCheck(res.data);
+        const normalized = normalizePreCheckResult(res.data);
+        setPreCheck(normalized);
         showToast(
-          `AI DCR Pre-Check completed (Trust Score: ${res.data.aiScrutinyReport.trustScore}/100).`,
-          res.data.dcrComplianceReport.overallDcrPassed ? 'success' : 'warning'
+          `AI DCR Pre-Check completed (Trust Score: ${normalized.aiScrutinyReport.trustScore}/100).`,
+          normalized.dcrComplianceReport.overallDcrPassed ? 'success' : 'warning'
         );
       }
     } catch (err: any) {
@@ -765,12 +1004,12 @@ export const BuildingPermissionsPage: React.FC = () => {
                         </span>
                         <strong className="text-base text-light-on-surface dark:text-dark-on-surface">
                           ₹
-                          {preCheck.dcrComplianceReport.developmentFeeInr.toLocaleString(
-                            'en-IN'
-                          )}
+                          {(
+                            Number(preCheck.dcrComplianceReport?.developmentFeeInr) || 0
+                          ).toLocaleString('en-IN')}
                         </strong>
                         <span className="block text-[11px] text-light-on-surface-variant">
-                          Plot: {preCheck.plotAreaSqm} sq.m
+                          Plot: {(Number(preCheck.plotAreaSqm) || 0).toFixed(2)} sq.m
                         </span>
                       </div>
 
@@ -779,15 +1018,18 @@ export const BuildingPermissionsPage: React.FC = () => {
                           AI Trust &amp; Compliance Score
                         </span>
                         <strong className="text-base text-deep-emerald dark:text-luminous-mint">
-                          {preCheck.aiScrutinyReport.trustScore} / 100 (
-                          {preCheck.aiScrutinyReport.riskLevel})
+                          {preCheck.aiScrutinyReport?.trustScore ?? 0} / 100 (
+                          {preCheck.aiScrutinyReport?.riskLevel || 'LOW'})
                         </strong>
                       </div>
                     </div>
 
                     {/* DCR Check Pills */}
                     <div className="flex flex-wrap gap-2">
-                      {preCheck.dcrComplianceReport.checks.map((c) => (
+                      {(Array.isArray(preCheck.dcrComplianceReport?.checks)
+                        ? preCheck.dcrComplianceReport.checks
+                        : []
+                      ).map((c) => (
                         <span
                           key={c.code}
                           className={`px-3 py-1 rounded-full text-[11px] font-label border ${
@@ -801,12 +1043,13 @@ export const BuildingPermissionsPage: React.FC = () => {
                       ))}
                     </div>
 
-                    {preCheck.aiScrutinyReport.recommendations.length > 0 && (
-                      <p className="text-xs text-light-on-surface dark:text-dark-on-surface">
-                        <strong>AI Advice:</strong>{' '}
-                        {preCheck.aiScrutinyReport.recommendations.join(' • ')}
-                      </p>
-                    )}
+                    {Array.isArray(preCheck.aiScrutinyReport?.recommendations) &&
+                      preCheck.aiScrutinyReport.recommendations.length > 0 && (
+                        <p className="text-xs text-light-on-surface dark:text-dark-on-surface">
+                          <strong>AI Advice:</strong>{' '}
+                          {preCheck.aiScrutinyReport.recommendations.join(' • ')}
+                        </p>
+                      )}
                   </div>
                 )}
               </div>
@@ -928,7 +1171,7 @@ export const BuildingPermissionsPage: React.FC = () => {
                       </span>
                       <StatusBadge status={permit.status} />
                       <span className="px-2.5 py-0.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline font-mono text-[11px]">
-                        {permit.constructionType.replace(/_/g, ' ')}
+                        {(permit.constructionType || 'NEW_RESIDENTIAL').replace(/_/g, ' ')}
                       </span>
                     </div>
                     <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
@@ -936,7 +1179,7 @@ export const BuildingPermissionsPage: React.FC = () => {
                     </h2>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-light-on-surface-variant">
                       <span className="font-mono">
-                        Survey {permit.property?.surveyNumber} • ULPIN{' '}
+                        Survey {permit.property?.surveyNumber || 'N/A'} • ULPIN{' '}
                         {permit.property?.ulpin || 'Pending'}
                       </span>
                       {permit.applicant && (
@@ -995,7 +1238,7 @@ export const BuildingPermissionsPage: React.FC = () => {
                         UDCPR Engineering Summary
                       </span>
                       <span className="font-mono">
-                        Fee: ₹{permit.developmentFeeInr.toLocaleString('en-IN')}
+                        Fee: ₹{(Number(permit.developmentFeeInr) || 0).toLocaleString('en-IN')}
                       </span>
                     </div>
                     <div className="grid grid-cols-3 gap-2 font-mono">
@@ -1004,7 +1247,8 @@ export const BuildingPermissionsPage: React.FC = () => {
                           FSI Used/Max
                         </span>
                         <strong>
-                          {permit.proposedFsi} / {permit.permissibleFsi}
+                          {(Number(permit.proposedFsi) || 0).toFixed(2)} /{' '}
+                          {(Number(permit.permissibleFsi) || 1.1).toFixed(2)}
                         </strong>
                       </div>
                       <div>
@@ -1012,7 +1256,8 @@ export const BuildingPermissionsPage: React.FC = () => {
                           Built-Up / Plot
                         </span>
                         <strong>
-                          {permit.proposedBuiltUpAreaSqm} / {permit.plotAreaSqm} m²
+                          {(Number(permit.proposedBuiltUpAreaSqm) || 0).toFixed(0)} /{' '}
+                          {(Number(permit.plotAreaSqm) || 0).toFixed(0)} m²
                         </strong>
                       </div>
                       <div>
@@ -1020,13 +1265,13 @@ export const BuildingPermissionsPage: React.FC = () => {
                           Floors / Height
                         </span>
                         <strong>
-                          G+{Math.max(0, permit.numberOfFloors - 1)} (
-                          {permit.buildingHeightMeters}m)
+                          G+{Math.max(0, (Number(permit.numberOfFloors) || 1) - 1)} (
+                          {(Number(permit.buildingHeightMeters) || 0).toFixed(1)}m)
                         </strong>
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-1.5 pt-1">
-                      {dcr?.checks?.map((c) => (
+                      {(Array.isArray(dcr?.checks) ? dcr.checks : []).map((c) => (
                         <span
                           key={c.code}
                           className={`px-2 py-0.5 rounded-full text-[10px] font-label ${
@@ -1066,11 +1311,19 @@ export const BuildingPermissionsPage: React.FC = () => {
                       <p className="text-light-on-surface dark:text-dark-on-surface leading-relaxed">
                         {ai.executiveBrief}
                       </p>
-                      {ai.discrepancies.length > 0 && (
-                        <p className="text-on-soft-coral dark:text-soft-coral">
-                          <strong>Flags:</strong> {ai.discrepancies.join(' • ')}
-                        </p>
-                      )}
+                      {Array.isArray(ai.discrepancies) &&
+                        ai.discrepancies.length > 0 && (
+                          <p className="text-on-soft-coral dark:text-soft-coral">
+                            <strong>Flags:</strong> {ai.discrepancies.join(' • ')}
+                          </p>
+                        )}
+                      {Array.isArray(ai.recommendations) &&
+                        ai.recommendations.length > 0 && (
+                          <p className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            <strong>Recommendations:</strong>{' '}
+                            {ai.recommendations.join(' • ')}
+                          </p>
+                        )}
                     </div>
                   )}
                 </div>
@@ -1332,7 +1585,7 @@ export const BuildingPermissionsPage: React.FC = () => {
         documentId={viewingDoc?.id || null}
         fileName={viewingDoc?.fileName}
         mimeType={viewingDoc?.mimeType}
-        onClose={() => setViewingDoc(null)}
+        onClose={handleCloseDocModal}
       />
 
       {/* Printable QR Sanction Certificate (CC / OC) */}
@@ -1359,7 +1612,8 @@ export const BuildingPermissionsPage: React.FC = () => {
                 </h3>
                 <p className="font-mono text-xs text-gray-600 mt-0.5">
                   Permit No.: <strong>{certPermit.permitNumber}</strong> •
-                  Status: <strong>{certPermit.status.replace(/_/g, ' ')}</strong>
+                  Status:{' '}
+                  <strong>{(certPermit.status || 'SUBMITTED').replace(/_/g, ' ')}</strong>
                 </p>
               </div>
               <div className="flex items-center gap-3">
@@ -1407,7 +1661,8 @@ export const BuildingPermissionsPage: React.FC = () => {
               <div>
                 <span className="text-gray-500 block">Project &amp; Survey</span>
                 <strong className="text-sm">
-                  {certPermit.projectTitle} (Survey {certPermit.property?.surveyNumber})
+                  {certPermit.projectTitle} (Survey{' '}
+                  {certPermit.property?.surveyNumber || 'N/A'})
                 </strong>
               </div>
               <div>
@@ -1419,8 +1674,9 @@ export const BuildingPermissionsPage: React.FC = () => {
               <div>
                 <span className="text-gray-500 block">Sanctioned Built-Up &amp; FSI</span>
                 <strong>
-                  {certPermit.proposedBuiltUpAreaSqm} sq.m (FSI {certPermit.proposedFsi} /{' '}
-                  {certPermit.permissibleFsi})
+                  {(Number(certPermit.proposedBuiltUpAreaSqm) || 0).toFixed(0)} sq.m (FSI{' '}
+                  {(Number(certPermit.proposedFsi) || 0).toFixed(2)} /{' '}
+                  {(Number(certPermit.permissibleFsi) || 1.1).toFixed(2)})
                 </strong>
               </div>
               <div>

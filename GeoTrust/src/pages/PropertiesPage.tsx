@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { propertyService } from '../services/propertyService';
@@ -27,6 +27,10 @@ export const PropertiesPage: React.FC = () => {
   const [deletionSubmitting, setDeletionSubmitting] = useState(false);
   const [deletionError, setDeletionError] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+
+  const handleCloseDocModal = useCallback(() => {
+    setViewingDoc(null);
+  }, []);
 
   useEffect(() => {
     fetchProperties();
@@ -619,7 +623,7 @@ export const PropertiesPage: React.FC = () => {
         documentId={viewingDoc?.id || null}
         fileName={viewingDoc?.fileName}
         mimeType={viewingDoc?.mimeType}
-        onClose={() => setViewingDoc(null)}
+        onClose={handleCloseDocModal}
       />
 
       {certificateProp && (

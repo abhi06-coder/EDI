@@ -4,8 +4,11 @@ import {
   createAcquisition,
   deleteAcquisition,
   getAcquisitionById,
+  getAcquisitionClaims,
   getAcquisitions,
   publishAcquisition,
+  resolveAcquisitionClaim,
+  submitAcquisitionClaim,
   verifyAcquisition,
 } from '../controllers/acquisitionController';
 import { authenticate } from '../middleware/auth';
@@ -26,6 +29,15 @@ router.patch(
   '/:id/verify',
   authorize('VERIFICATION_OFFICER', 'ADMIN'),
   verifyAcquisition
+);
+
+// Claims & Compensation Disbursal
+router.get('/:id/claims', getAcquisitionClaims);
+router.post('/:id/claims', authorize('USER'), submitAcquisitionClaim);
+router.patch(
+  '/claims/:claimId/resolve',
+  authorize('VERIFICATION_OFFICER', 'ADMIN'),
+  resolveAcquisitionClaim
 );
 
 // Authenticated users (Admin, Officer, Citizen) can view acquisition projects

@@ -5,6 +5,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { Layout } from './components/layout/Layout';
 import { LoadingSpinner } from './components/common/LoadingSpinner';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { GeoTrustChatbot } from './components/ai/GeoTrustChatbot';
 
 const HomePage = lazy(() =>
@@ -106,8 +107,9 @@ export const App: React.FC = () => {
         <AuthProvider>
           <BrowserRouter>
             <Layout>
-              <Suspense fallback={<LoadingSpinner message="Loading workspace..." />}>
-                <Routes>
+              <ErrorBoundary>
+                <Suspense fallback={<LoadingSpinner message="Loading workspace..." />}>
+                  <Routes>
                   {/* Public */}
                   <Route path="/" element={<HomePage />} />
                   <Route path="/login" element={<LoginPage />} />
@@ -246,6 +248,7 @@ export const App: React.FC = () => {
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </Suspense>
+              </ErrorBoundary>
             </Layout>
             <GeoTrustChatbot />
           </BrowserRouter>

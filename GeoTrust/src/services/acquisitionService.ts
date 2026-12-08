@@ -2,6 +2,7 @@ import api from './api';
 import {
   AcquisitionAnalysisResult,
   AcquisitionCategory,
+  AcquisitionClaim,
   AcquisitionSelectionMode,
   AcquisitionStatus,
   ApiResponse,
@@ -82,6 +83,41 @@ export const acquisitionService = {
 
   async remove(id: string): Promise<ApiResponse<void>> {
     const res = await api.delete(`/acquisitions/${id}`);
+    return res.data;
+  },
+
+  async getClaims(acquisitionId: string): Promise<ApiResponse<AcquisitionClaim[]>> {
+    const res = await api.get(`/acquisitions/${acquisitionId}/claims`);
+    return res.data;
+  },
+
+  async submitClaim(
+    acquisitionId: string,
+    payload: {
+      propertyId: string;
+      claimType: 'COMPENSATION_ACCEPTANCE' | 'OBJECTION_ENHANCEMENT';
+      bankAccountMasked?: string;
+      ifscCode?: string;
+      remarks?: string;
+    }
+  ): Promise<ApiResponse<AcquisitionClaim>> {
+    const res = await api.post(`/acquisitions/${acquisitionId}/claims`, payload);
+    return res.data;
+  },
+
+  async resolveClaim(
+    claimId: string,
+    payload: {
+      payoutStatus: 'APPROVED_FOR_DISBURSAL' | 'DISBURSED' | 'DISPUTED';
+      bonusStructureInr?: number;
+      utrNumber?: string;
+      officerResolution?: string;
+    }
+  ): Promise<ApiResponse<AcquisitionClaim>> {
+    const res = await api.patch(
+      `/acquisitions/claims/${claimId}/resolve`,
+      payload
+    );
     return res.data;
   },
 };

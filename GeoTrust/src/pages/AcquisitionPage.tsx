@@ -6,6 +6,7 @@ import { acquisitionService } from '../services/acquisitionService';
 import {
   AcquisitionAnalysisResult,
   AcquisitionCategory,
+  AcquisitionClaim,
   AcquisitionParcelImpact,
   AcquisitionSelectionMode,
   GovernmentAcquisition,
@@ -115,6 +116,25 @@ export const AcquisitionPage: React.FC = () => {
   const [noticeParcel, setNoticeParcel] =
     useState<AcquisitionParcelImpact | null>(null);
 
+  // Acquisition Claims & Disbursal State
+  const [claims, setClaims] = useState<AcquisitionClaim[]>([]);
+  const [claimParcel, setClaimParcel] =
+    useState<AcquisitionParcelImpact | null>(null);
+  const [claimType, setClaimType] = useState<
+    'COMPENSATION_ACCEPTANCE' | 'OBJECTION_ENHANCEMENT'
+  >('COMPENSATION_ACCEPTANCE');
+  const [bankAccountMasked, setBankAccountMasked] = useState('');
+  const [ifscCode, setIfscCode] = useState('');
+  const [claimRemarks, setClaimRemarks] = useState('');
+  const [submittingClaim, setSubmittingClaim] = useState(false);
+  const [resolvingClaimId, setResolvingClaimId] = useState<string | null>(null);
+  const [claimResolutionMap, setClaimResolutionMap] = useState<
+    Record<
+      string,
+      { bonusStructureInr: string; utrNumber: string; officerResolution: string }
+    >
+  >({});
+
   const analyzeReqRef = useRef(0);
   const mapRef = useRef<HTMLDivElement>(null);
 
@@ -138,6 +158,16 @@ export const AcquisitionPage: React.FC = () => {
         setSolatiumPercent(acquisition.solatiumPercent);
         setVerificationRemarks(acquisition.verificationRemarks || '');
         setAnalysis(liveAnalysis);
+        try {
+          const claimsRes = await acquisitionService.getClaims(id);
+          if (claimsRes.success && Array.isArray(claimsRes.data)) {
+            setClaims(claimsRes.data);
+          } else {
+            setClaims([]);
+          }
+        } catch {
+          setClaims([]);
+        }
       }
     } catch (err: any) {
       setError(
@@ -295,6 +325,7 @@ export const AcquisitionPage: React.FC = () => {
     setSolatiumPercent(100);
     setVerificationRemarks('');
     setAnalysis(null);
+    setClaims([]);
     setError(null);
     setBanner(null);
   };
@@ -496,6 +527,73 @@ export const AcquisitionPage: React.FC = () => {
         .some((v) => String(v).toLowerCase().includes(q))
     );
   }, [affectedParcels, tableSearch]);
+
+  const handleSubmitClaim = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedProject || !claimParcel) return;
+    setSubmittingClaim(true);
+    setError(null);
+    try {
+      const res = await acquisitionService.submitClaim(selectedProject.id, {
+        propertyId: claimParcel.propertyId,
+        claimType,
+        bankAccountMasked: bankAccountMasked.trim() || undefined,
+        ifscCode: ifscCode.trim().toUpperCase() || undefined,
+        remarks: claimRemarks.trim() || undefined,
+      });
+      if (res.success && res.data) {
+        setClaims((prev) => [res.data!, ...prev]);
+        setClaimParcel(null);
+        setBankAccountMasked('');
+        setIfscCode('');
+        setClaimRemarks('');
+        setBanner(
+          `Compensation claim submitted for Survey ${claimParcel.surveyNumber}.`
+        );
+      }
+    } catch (err: any) {
+      setError(
+        err.response?.data?.message || 'Failed to submit acquisition claim.'
+      );
+    } finally {
+      setSubmittingClaim(false);
+    }
+  };
+
+  const handleResolveClaim = async (
+    claimId: string,
+    payoutStatus: 'APPROVED_FOR_DISBURSAL' | 'DISBURSED' | 'DISPUTED'
+  ) => {
+    setResolvingClaimId(claimId);
+    setError(null);
+    const draft = claimResolutionMap[claimId] || {
+      bonusStructureInr: '0',
+      utrNumber: '',
+      officerResolution: '',
+    };
+    try {
+      const res = await acquisitionService.resolveClaim(claimId, {
+        payoutStatus,
+        bonusStructureInr: Number(draft.bonusStructureInr) || 0,
+        utrNumber: draft.utrNumber.trim() || undefined,
+        officerResolution: draft.officerResolution.trim() || undefined,
+      });
+      if (res.success && res.data) {
+        setClaims((prev) =>
+          prev.map((c) => (c.id === claimId ? res.data! : c))
+        );
+        setBanner(
+          `Claim status updated to ${payoutStatus.replace(/_/g, ' ')}.`
+        );
+      }
+    } catch (err: any) {
+      setError(
+        err.response?.data?.message || 'Failed to update claim payout status.'
+      );
+    } finally {
+      setResolvingClaimId(null);
+    }
+  };
 
   const handleLocateOnMap = (propertyId: string) => {
     setFocusedParcelId(propertyId);
@@ -716,14 +814,29 @@ export const AcquisitionPage: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge status={selectedProject.status} />
+                      <StatusBadge
+                        status={
+                          parcel.encumbranceStatus || 'GOVT_ACQUISITION_FREEZE'
+                        }
+                      />
                       <button
                         type="button"
                         onClick={() => handleLocateOnMap(parcel.propertyId)}
                         className="px-3.5 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface border border-light-outline-variant font-label text-xs"
                       >
                         Zoom on Map
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClaimType('COMPENSATION_ACCEPTANCE');
+                          setClaimParcel(parcel);
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label text-xs font-semibold"
+                      >
+                        File Claim / Bank Details
                       </button>
                       <button
                         type="button"
@@ -1516,6 +1629,9 @@ export const AcquisitionPage: React.FC = () => {
                             >
                               {sev.label}
                             </span>
+                            {p.encumbranceStatus && (
+                              <StatusBadge status={p.encumbranceStatus} />
+                            )}
                           </div>
                         </td>
                         <td className="py-3.5 pl-3 text-right whitespace-nowrap">
@@ -1544,6 +1660,289 @@ export const AcquisitionPage: React.FC = () => {
             </div>
           )}
         </section>
+      )}
+
+      {/* COMPENSATION CLAIMS & DISBURSAL TRACKER */}
+      {selectedProject && (claims.length > 0 || (isCitizen && myAffectedParcels.length > 0)) && (
+        <section className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline p-gutter-lg flex flex-col gap-gutter-md">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-light-outline dark:border-dark-outline">
+            <div>
+              <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
+                Compensation Claims &amp; Disbursal Ledger ({claims.length})
+              </h2>
+              <p className="font-body text-xs text-light-on-surface-variant">
+                RFCTLARR 2013 bank acceptance / enhancement objections and Officer payout resolution
+              </p>
+            </div>
+          </div>
+
+          {claims.length === 0 ? (
+            <p className="text-xs text-light-on-surface-variant py-4 text-center">
+              No claims filed for this acquisition yet. Use &ldquo;File Claim / Bank Details&rdquo; on your affected parcel above to submit acceptance or objection.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {claims.map((claim) => {
+                const draft = claimResolutionMap[claim.id] || {
+                  bonusStructureInr: String(claim.bonusStructureInr || 0),
+                  utrNumber: claim.utrNumber || '',
+                  officerResolution: claim.officerResolution || '',
+                };
+                return (
+                  <div
+                    key={claim.id}
+                    className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline p-4 flex flex-col gap-3 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong className="font-mono text-sm">
+                          Survey {claim.property?.surveyNumber || 'N/A'}
+                        </strong>
+                        <span className="px-2.5 py-0.5 rounded-full bg-light-surface-container border border-light-outline font-mono text-[11px]">
+                          {(claim.claimType || 'COMPENSATION_ACCEPTANCE').replace(
+                            /_/g,
+                            ' '
+                          )}
+                        </span>
+                        {claim.property?.encumbranceStatus && (
+                          <StatusBadge status={claim.property.encumbranceStatus} />
+                        )}
+                      </div>
+                      <StatusBadge status={claim.payoutStatus || 'PENDING_REVIEW'} />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-[11px] text-light-on-surface-variant">
+                      <span>
+                        Landowner: {claim.owner?.fullName || 'Verified Owner'}
+                      </span>
+                      <span>
+                        Bank / IFSC: {claim.bankAccountMasked || '—'}{' '}
+                        {claim.ifscCode ? `(${claim.ifscCode})` : ''}
+                      </span>
+                      <span>
+                        Structure Bonus: ₹
+                        {(Number(claim.bonusStructureInr) || 0).toLocaleString('en-IN')}
+                        {claim.utrNumber ? ` • UTR: ${claim.utrNumber}` : ''}
+                      </span>
+                    </div>
+
+                    {claim.remarks && (
+                      <p className="text-light-on-surface dark:text-dark-on-surface">
+                        <strong>Citizen Remarks:</strong> {claim.remarks}
+                      </p>
+                    )}
+                    {claim.officerResolution && (
+                      <p className="text-deep-emerald dark:text-luminous-mint">
+                        <strong>Officer / Authority Resolution:</strong>{' '}
+                        {claim.officerResolution}
+                      </p>
+                    )}
+
+                    {(isOfficer || isAdmin) && (
+                      <div className="grid grid-cols-1 lg:grid-cols-[140px_180px_1fr_auto] gap-2 pt-2 border-t border-light-outline items-center">
+                        <input
+                          type="number"
+                          min={0}
+                          value={draft.bonusStructureInr}
+                          onChange={(e) =>
+                            setClaimResolutionMap((prev) => ({
+                              ...prev,
+                              [claim.id]: {
+                                ...draft,
+                                bonusStructureInr: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder="Bonus ₹"
+                          className="px-2.5 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant font-mono"
+                        />
+                        <input
+                          type="text"
+                          value={draft.utrNumber}
+                          onChange={(e) =>
+                            setClaimResolutionMap((prev) => ({
+                              ...prev,
+                              [claim.id]: { ...draft, utrNumber: e.target.value },
+                            }))
+                          }
+                          placeholder="UTR Ref (e.g. RBIUTR9021)"
+                          className="px-2.5 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant font-mono"
+                        />
+                        <input
+                          type="text"
+                          value={draft.officerResolution}
+                          onChange={(e) =>
+                            setClaimResolutionMap((prev) => ({
+                              ...prev,
+                              [claim.id]: {
+                                ...draft,
+                                officerResolution: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder="Officer valuation / disbursal resolution notes..."
+                          className="px-2.5 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant"
+                        />
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            disabled={resolvingClaimId === claim.id}
+                            onClick={() =>
+                              handleResolveClaim(
+                                claim.id,
+                                'APPROVED_FOR_DISBURSAL'
+                              )
+                            }
+                            className="px-3 py-1.5 rounded-full bg-soft-indigo text-on-soft-indigo font-label text-[11px] font-semibold"
+                          >
+                            Approve Payout
+                          </button>
+                          <button
+                            type="button"
+                            disabled={resolvingClaimId === claim.id}
+                            onClick={() =>
+                              handleResolveClaim(claim.id, 'DISBURSED')
+                            }
+                            className="px-3 py-1.5 rounded-full bg-mint-emerald text-on-mint-emerald font-label text-[11px] font-semibold"
+                          >
+                            Mark Disbursed
+                          </button>
+                          <button
+                            type="button"
+                            disabled={resolvingClaimId === claim.id}
+                            onClick={() =>
+                              handleResolveClaim(claim.id, 'DISPUTED')
+                            }
+                            className="px-3 py-1.5 rounded-full bg-soft-coral text-on-soft-coral font-label text-[11px]"
+                          >
+                            Dispute
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Citizen Claim Submission Modal */}
+      {claimParcel && selectedProject && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-forest-slate/70 backdrop-blur-sm"
+          onClick={() => setClaimParcel(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline shadow-2xl p-gutter-lg flex flex-col gap-gutter-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2 pb-2 border-b border-light-outline">
+              <div>
+                <h3 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
+                  Submit RFCTLARR Claim — Survey {claimParcel.surveyNumber}
+                </h3>
+                <p className="font-mono text-xs text-deep-emerald dark:text-luminous-mint">
+                  {selectedProject.projectName} • Award:{' '}
+                  {formatInr(claimParcel.totalCompensationInr)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setClaimParcel(null)}
+                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-light-surface"
+              >
+                &times;
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitClaim} className="flex flex-col gap-3 text-xs">
+              <div>
+                <label className="font-label text-light-on-surface-variant block mb-1">
+                  Claim Action *
+                </label>
+                <select
+                  value={claimType}
+                  onChange={(e) =>
+                    setClaimType(
+                      e.target.value as
+                        | 'COMPENSATION_ACCEPTANCE'
+                        | 'OBJECTION_ENHANCEMENT'
+                    )
+                  }
+                  className="w-full px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant"
+                >
+                  <option value="COMPENSATION_ACCEPTANCE">
+                    Accept Compensation Award (Submit Bank DBT Details)
+                  </option>
+                  <option value="OBJECTION_ENHANCEMENT">
+                    File Objection / Structure Valuation Enhancement
+                  </option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="font-label text-light-on-surface-variant block mb-1">
+                    Masked Bank Account (e.g. XXXX-4821)
+                  </label>
+                  <input
+                    type="text"
+                    value={bankAccountMasked}
+                    onChange={(e) => setBankAccountMasked(e.target.value)}
+                    placeholder="XXXX-XXXX-4821"
+                    className="w-full px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="font-label text-light-on-surface-variant block mb-1">
+                    IFSC Code
+                  </label>
+                  <input
+                    type="text"
+                    value={ifscCode}
+                    onChange={(e) => setIfscCode(e.target.value)}
+                    placeholder="SBIN0004123"
+                    className="w-full px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant font-mono uppercase"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-label text-light-on-surface-variant block mb-1">
+                  Remarks / Well, Trees, or Structure Valuation Notes
+                </label>
+                <textarea
+                  rows={3}
+                  value={claimRemarks}
+                  onChange={(e) => setClaimRemarks(e.target.value)}
+                  placeholder="Specify standing crops, borewell, or compound structure details..."
+                  className="w-full px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setClaimParcel(null)}
+                  className="px-4 py-2 rounded-full border border-light-outline-variant font-label"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingClaim}
+                  className="px-5 py-2 rounded-full bg-mint-emerald dark:bg-luminous-mint text-on-mint-emerald font-label font-semibold disabled:opacity-50"
+                >
+                  {submittingClaim ? 'Submitting...' : 'Submit Claim'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {/* Printable Compensation Notice Modal */}

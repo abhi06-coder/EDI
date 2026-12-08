@@ -97,14 +97,16 @@ router.get('/parcels/search', async (req: Request, res: Response) => {
         occupancyClass: p.occupancyClass,
         landUseType: p.landUseType,
         chaturseem: p.chaturseem,
-        encumbranceStatus: p.encumbranceStatus,
-        encumbranceSummary: encDetails
-          ? {
-              authorityOrBank: encDetails.authorityOrBank || null,
-              referenceNo: encDetails.referenceNo || null,
-              remarks: encDetails.remarks || null,
-            }
-          : null,
+        encumbranceStatus: p.encumbranceStatus || 'CLEAR',
+        encumbranceSummary:
+          encDetails &&
+          (encDetails.authorityOrBank || encDetails.referenceNo || encDetails.remarks)
+            ? {
+                authorityOrBank: encDetails.authorityOrBank || null,
+                referenceNo: encDetails.referenceNo || null,
+                remarks: encDetails.remarks || null,
+              }
+            : null,
         area: p.area,
         areaUnit: p.areaUnit,
         village: p.village,
