@@ -686,6 +686,7 @@ export interface LedgerChainVerification {
   isValid: boolean;
   totalBlocks: number;
   verifiedBlocks: number;
+  totalBlocksVerified?: number;
   brokenBlockIndex: number | null;
   latestBlockHash: string | null;
   tamperedBlocks?: TamperedBlockDetail[];

@@ -197,7 +197,10 @@ export const LedgerExplorerPage: React.FC = () => {
               <div>
                 <p className="font-headline text-title-md">
                   {verification.isValid
-                    ? `CRYPTOMATCH: ${verification.verifiedBlocks}/${verification.totalBlocks} Blocks Valid`
+                    ? `CRYPTOMATCH: ${
+                        verification.totalBlocksVerified ??
+                        verification.verifiedBlocks
+                      }/${verification.totalBlocks} Global Blocks Valid`
                     : `TAMPERING DETECTED at Block #${verification.brokenBlockIndex}`}
                 </p>
                 <p className="font-body text-xs opacity-90">{verification.reason}</p>
@@ -267,7 +270,9 @@ export const LedgerExplorerPage: React.FC = () => {
                             Survey No.:
                           </strong>{' '}
                           <span className="font-semibold text-light-on-surface dark:text-dark-on-surface">
-                            {tamper.surveyNumber || 'Not linked to survey'}
+                            {tamper.entityId === 'REDACTED'
+                              ? 'Protected (Other Citizen)'
+                              : tamper.surveyNumber || 'Not linked to survey'}
                           </span>
                         </span>
                         <span>
@@ -275,14 +280,20 @@ export const LedgerExplorerPage: React.FC = () => {
                             ULPIN:
                           </strong>{' '}
                           <span className="font-semibold text-light-on-surface dark:text-dark-on-surface">
-                            {tamper.ulpin || 'N/A'}
+                            {tamper.entityId === 'REDACTED'
+                              ? 'Redacted'
+                              : tamper.ulpin || 'N/A'}
                           </span>
                         </span>
                         <span>
                           <strong className="text-light-on-surface-variant">
                             Entity:
                           </strong>{' '}
-                          {tamper.entityType} ({tamper.entityId.slice(0, 8)}...)
+                          {tamper.entityType} (
+                          {tamper.entityId === 'REDACTED'
+                            ? 'REDACTED'
+                            : `${tamper.entityId.slice(0, 8)}...`}
+                          )
                         </span>
                       </div>
 
@@ -328,10 +339,19 @@ export const LedgerExplorerPage: React.FC = () => {
         </div>
       ) : (
         <section className="flex flex-col gap-3">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
-              Immutable Blocks ({totalBlocks} total)
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div>
+              <h2 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
+                {user?.role === 'USER'
+                  ? `Your Parcel Audit Blocks (${totalBlocks} total)`
+                  : `Immutable Blocks (${totalBlocks} total)`}
+              </h2>
+              {user?.role === 'USER' && (
+                <p className="font-body text-xs text-light-on-surface-variant">
+                  History displays events linked to your properties &amp; applications. Chain verification always audits the complete global ledger.
+                </p>
+              )}
+            </div>
             <div className="flex items-center gap-2 text-xs font-mono">
               <button
                 type="button"

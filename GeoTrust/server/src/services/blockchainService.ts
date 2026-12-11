@@ -130,6 +130,7 @@ export async function verifyLedgerChain() {
       isValid: true,
       totalBlocks: 0,
       verifiedBlocks: 0,
+      totalBlocksVerified: 0,
       brokenBlockIndex: null as number | null,
       latestBlockHash: null as string | null,
       tamperedBlocks: [] as TamperedBlockDetail[],
@@ -197,58 +198,42 @@ export async function verifyLedgerChain() {
       payloadHash: b.payloadHash,
     });
 
-    if (!linkBroken) {
-      if (recomputedWithStoredPrev !== b.blockHash) {
-        compromisedBlockIds.add(b.id);
-        tamperedRaw.push({
-          tamperType: 'DATA_HASH_MISMATCH',
+    const recomputedWithExpectedPrev = linkBroken
+      ? computeBlockHash({
           blockIndex: b.blockIndex,
-          blockId: b.id,
-          ulpin: b.ulpin || null,
-          surveyNumber: null,
-          action: b.eventType,
+          previousHash: expectedPrevHash,
+          timestampIso,
+          actorRole: b.actorRole,
           eventType: b.eventType,
-          entityType: b.entityType,
           entityId: b.entityId,
-          timestamp: timestampIso,
-          reason:
-            'Block payload modified — computed SHA-256 does not match stored hash',
-          expectedHash: recomputedWithStoredPrev,
-          storedHash: b.blockHash,
-          rawSummary: b.summary,
-        });
-      }
-    } else {
-      // If previousHash itself was altered, also check whether the block's payload/blockHash would fail with the expected previousHash
-      const recomputedWithExpectedPrev = computeBlockHash({
+          payloadHash: b.payloadHash,
+        })
+      : recomputedWithStoredPrev;
+
+    // Emit DATA_HASH_MISMATCH only if the block's own payload/blockHash fails verification
+    // (avoid duplicate/false DATA_HASH_MISMATCH when only previousHash differs due to an earlier broken link)
+    if (
+      recomputedWithStoredPrev !== b.blockHash &&
+      (!linkBroken || recomputedWithExpectedPrev !== b.blockHash)
+    ) {
+      compromisedBlockIds.add(b.id);
+      tamperedRaw.push({
+        tamperType: 'DATA_HASH_MISMATCH',
         blockIndex: b.blockIndex,
-        previousHash: expectedPrevHash,
-        timestampIso,
-        actorRole: b.actorRole,
+        blockId: b.id,
+        ulpin: b.ulpin || null,
+        surveyNumber: null,
+        action: b.eventType,
         eventType: b.eventType,
+        entityType: b.entityType,
         entityId: b.entityId,
-        payloadHash: b.payloadHash,
+        timestamp: timestampIso,
+        reason:
+          'Block payload modified — computed SHA-256 does not match stored hash',
+        expectedHash: recomputedWithStoredPrev,
+        storedHash: b.blockHash,
+        rawSummary: b.summary,
       });
-      if (recomputedWithExpectedPrev !== b.blockHash) {
-        compromisedBlockIds.add(b.id);
-        tamperedRaw.push({
-          tamperType: 'DATA_HASH_MISMATCH',
-          blockIndex: b.blockIndex,
-          blockId: b.id,
-          ulpin: b.ulpin || null,
-          surveyNumber: null,
-          action: b.eventType,
-          eventType: b.eventType,
-          entityType: b.entityType,
-          entityId: b.entityId,
-          timestamp: timestampIso,
-          reason:
-            'Block payload modified — computed SHA-256 does not match stored hash',
-          expectedHash: recomputedWithStoredPrev,
-          storedHash: b.blockHash,
-          rawSummary: b.summary,
-        });
-      }
     }
 
     expectedPrevHash = b.blockHash;
@@ -368,6 +353,7 @@ export async function verifyLedgerChain() {
     isValid: tamperedBlocks.length === 0,
     totalBlocks: blocks.length,
     verifiedBlocks: verifiedCount,
+    totalBlocksVerified: verifiedCount,
     brokenBlockIndex: firstBroken,
     latestBlockHash: blocks[blocks.length - 1].blockHash,
     tamperedBlocks,
