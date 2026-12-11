@@ -151,9 +151,9 @@ export const AcquisitionPage: React.FC = () => {
 
   const viewportState = useViewportParcels<NearbyBoundary>({
     enabled: !isCitizen,
-    minZoom: 13,
-    debounceMs: 300,
-    limit: 250,
+    minZoom: 1,
+    fetchAllOnMount: true,
+    limit: 500,
     initialZoom: 8,
     fetchViewport: useCallback(async (bounds, signal: AbortSignal) => {
       const res = await propertyService.getNearbyBoundaries(
@@ -161,10 +161,6 @@ export const AcquisitionPage: React.FC = () => {
         bounds,
         signal
       );
-      return res.success && Array.isArray(res.data) ? res.data : [];
-    }, []),
-    fetchRegionCounts: useCallback(async (signal: AbortSignal) => {
-      const res = await propertyService.getRegionCounts(signal);
       return res.success && Array.isArray(res.data) ? res.data : [];
     }, []),
   });
@@ -1568,10 +1564,8 @@ export const AcquisitionPage: React.FC = () => {
                 Satellite Acquisition &amp; Parcel Intersection Map
               </h2>
               <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                {viewportState.isZoomedOut
-                  ? `${viewportState.regionCounts.reduce((s, r) => s + r.count, 0)} Registered Plots (Zoom >= 13)`
-                  : `${viewportState.parcels.length} Parcels in View`}{' '}
-                • {isAdmin ? 'Interactive Draw' : 'Read-Only Inspection'}
+                {viewportState.parcels.length} Registered Plots •{' '}
+                {isAdmin ? 'Interactive Draw' : 'Read-Only Inspection'}
               </span>
             </div>
 

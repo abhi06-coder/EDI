@@ -66,21 +66,20 @@ export const PublicPortalPage: React.FC = () => {
 
   const viewportState = useViewportParcels<PublicParcelSearchResult>({
     enabled: !isTextSearchMode,
-    minZoom: 13,
-    debounceMs: 300,
-    limit: 250,
+    minZoom: 1,
+    fetchAllOnMount: true,
+    limit: 500,
     initialZoom: 8,
     fetchViewport: useCallback(
-      async (bounds: ViewportBoundsQuery, signal: AbortSignal) => {
-        const res = await publicService.searchParcels(bounds, signal);
+      async (bounds: ViewportBoundsQuery | undefined, signal: AbortSignal) => {
+        const res = await publicService.searchParcels(
+          bounds ? { ...bounds, limit: 500 } : { limit: 500 },
+          signal
+        );
         return res.success && Array.isArray(res.data) ? res.data : [];
       },
       []
     ),
-    fetchRegionCounts: useCallback(async (signal: AbortSignal) => {
-      const res = await publicService.getRegionCounts(signal);
-      return res.success && Array.isArray(res.data) ? res.data : [];
-    }, []),
   });
 
   const runTextSearch = useCallback(async (searchText: string) => {
@@ -181,7 +180,7 @@ export const PublicPortalPage: React.FC = () => {
         return {
           color: '#22d3ee',
           fillColor,
-          fillOpacity: 0.45,
+          fillOpacity: 0.6,
           weight: 4,
         };
       }
@@ -189,7 +188,7 @@ export const PublicPortalPage: React.FC = () => {
       return {
         color: fillColor,
         fillColor,
-        fillOpacity: 0.28,
+        fillOpacity: 0.45,
         weight: 2.5,
       };
     },
@@ -272,7 +271,7 @@ export const PublicPortalPage: React.FC = () => {
           Verify Land Title, Encumbrances &amp; Building Sanctions
         </h1>
         <p className="font-body text-body-md text-white/80 max-w-2xl">
-          Zoom into any city/taluka or use Quick Jump to stream viewport land parcels onto the GPU Canvas map, or search directly by 14-digit ULPIN, Survey No., Village, or Landowner.
+          Inspect all registered land parcels across Maharashtra on the high-contrast Canvas map, jump directly to city clusters with Quick Jump, or search by 14-digit ULPIN, Survey No., Village, or Landowner.
         </p>
 
         <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2 pt-1">
@@ -314,9 +313,7 @@ export const PublicPortalPage: React.FC = () => {
           <span className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
             {isTextSearchMode
               ? `Search Matches (${visibleParcelsList.length})`
-              : viewportState.isZoomedOut
-              ? 'Regional Overview (Select a District Pin or Quick Jump)'
-              : `Viewport Land Parcels (${visibleParcelsList.length})`}
+              : `All Registered Parcels (${visibleParcelsList.length})`}
           </span>
 
           <div className="inline-flex items-center gap-2">
@@ -349,11 +346,18 @@ export const PublicPortalPage: React.FC = () => {
           center={[19.25, 74.2]}
           zoom={8}
           height="400px"
-          minParcelZoom={13}
+          minParcelZoom={1}
           currentZoom={isTextSearchMode ? Math.max(15, viewportState.zoom) : viewportState.zoom}
           parcelCountInView={mapParcelMetas.length}
           loadingParcels={searching || viewportState.loading}
-          regionCounts={isTextSearchMode ? [] : viewportState.regionCounts}
+          fitParcels={mapParcelMetas.map((m) => ({
+            district: m.item.district,
+            village: m.item.village,
+            taluka: m.item.taluka,
+            coords: m.coords,
+            centroid: m.centroid,
+            bbox: m.bbox,
+          }))}
           onViewportChange={viewportState.handleViewportChange}
           externalFlyTarget={flyTarget}
           bottomLeftHud={legendHud}
@@ -363,7 +367,7 @@ export const PublicPortalPage: React.FC = () => {
             zoom={isTextSearchMode ? Math.max(15, viewportState.zoom) : viewportState.zoom}
             visibleBounds={isTextSearchMode ? null : viewportState.visibleBounds}
             selectedId={selected?.id ?? null}
-            minRenderZoom={isTextSearchMode ? 1 : 13}
+            minRenderZoom={1}
             inlineLabelZoom={15}
             getPolygonStyle={getUniversalPolygonStyle}
             onSelectParcel={handleSelectParcel}
@@ -375,44 +379,11 @@ export const PublicPortalPage: React.FC = () => {
         <LoadingSpinner message="Querying universal ULPIN registry..." />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-gutter-lg items-start">
-          {/* Left Result / Region List */}
+          {/* Left Result List */}
           <div className="flex flex-col gap-2 max-h-[640px] overflow-y-auto pr-1">
-            {!isTextSearchMode && viewportState.isZoomedOut ? (
-              <>
-                <h2 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface px-1">
-                  Regions ({viewportState.regionCounts.length})
-                </h2>
-                {viewportState.regionCounts.map((reg) => (
-                  <button
-                    key={reg.district}
-                    type="button"
-                    onClick={() =>
-                      setFlyTarget({
-                        lat: reg.lat,
-                        lng: reg.lng,
-                        zoom: 14,
-                        nonce: Date.now(),
-                      })
-                    }
-                    className="text-left rounded-xl p-4 border bg-light-surface-container dark:bg-dark-surface-container border-light-outline dark:border-dark-outline hover:border-mint-emerald flex items-center justify-between gap-2"
-                  >
-                    <div>
-                      <span className="font-headline text-title-md block">
-                        {reg.district} District
-                      </span>
-                      <span className="font-body text-xs text-light-on-surface-variant">
-                        Click to zoom &amp; stream parcels
-                      </span>
-                    </div>
-                    <span className="px-3 py-1 rounded-full bg-soft-sage dark:bg-luminous-mint/15 font-mono text-xs font-bold text-deep-emerald dark:text-luminous-mint">
-                      {reg.count} plots
-                    </span>
-                  </button>
-                ))}
-              </>
-            ) : visibleParcelsList.length === 0 ? (
+            {visibleParcelsList.length === 0 ? (
               <div className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline p-8 text-center text-xs text-light-on-surface-variant">
-                No parcels found in this area or search query. Pan the map or adjust your query.
+                No parcels found matching your query. Try clearing the filter or adjusting your search.
               </div>
             ) : (
               <>

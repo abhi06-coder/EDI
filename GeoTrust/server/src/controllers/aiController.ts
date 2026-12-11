@@ -230,6 +230,10 @@ function getFallbackReply(
     /(mark|draw|corner|satellite map|boundary|कोपर|नकाशा|सीमा|मार्क|ड्रॉ|सैटेलाइट|नक्शा|कॉर्नर)/.test(
       lower
     );
+  const asksAboutDocuments =
+    /(7\/12|satbara|document|deed|index-ii|tax receipt|utara|खतौनी|उतारा|कागदपत्र|दस्तावेज़|खरेदीखत)/.test(
+      lower
+    );
   const asksAboutAcquisition =
     /(acquisition|aquisition|corridor|rfctlarr|compensation|freeze|solatium|भूसंपादन|मुआवजा|अधिग्रहण|फ्रीज)/.test(
       lower
@@ -263,6 +267,16 @@ function getFallbackReply(
         '- **पायरी २:** नकाशावरील **Quick Jump** किंवा सर्च बार वापरून तुमच्या गावावर झूम करा आणि **Satellite / Street** लेयर वापरा.',
         '- **पायरी ३:** प्लॉटच्या किमान **3 कोपऱ्यांवर** क्लिक करा — तुम्ही कोपऱ्यांचे मार्कर ड्रॅग करू शकता, **Undo Last Point** वापरू शकता किंवा अचूकतेसाठी **Fullscreen** उघडू शकता.',
         '- **पायरी ४:** प्रणाली **WGS84** प्रमाणे Sq.m, Guntha व Acres मोजते आणि कोणताही ओव्हरलॅप नसल्याची खात्री करते.',
+      ].join('\n');
+    }
+
+    if (asksAboutDocuments) {
+      return [
+        '**जमीन पडताळणीसाठी आवश्यक कागदपत्रे (7/12 व इतर)**',
+        '- **7/12 उतारा (Satbara):** अद्ययावत मालकी व क्षेत्रफळ नोंद असलेला पीडीएफ/स्कॅन.',
+        '- **खरेदीखत / Index-II (Sale Deed):** नोंदणीकृत मालकी हक्काचा पुरावा.',
+        '- **प्रॉपर्टी कार्ड / मोजणी नकाशा (Survey Map):** मोजणी सीमा व चतुःसीमा दर्शविणारा नकाशा.',
+        '- **कर पावती व ओळखपत्र:** अद्ययावत मालमत्ता कर पावती आणि DigiLocker e-KYC.',
       ].join('\n');
     }
 
@@ -353,6 +367,16 @@ function getFallbackReply(
       ].join('\n');
     }
 
+    if (asksAboutDocuments) {
+      return [
+        '**भूमि सत्यापन के लिए आवश्यक दस्तावेज़ (7/12 व अन्य)**',
+        '- **7/12 उतारा / खतौनी:** नवीनतम स्वामित्व और क्षेत्रफल विवरण वाला दस्तावेज़।',
+        '- **रजिस्टर्ड सेल डीड (Sale Deed / Index-II):** कानूनी स्वामित्व प्रमाण।',
+        '- **प्रॉपर्टी कार्ड / सर्वे मैप:** भूखंड की सीमा व चतुःसीमा दर्शाने वाला नक्शा।',
+        '- **कर रसीद व पहचान पत्र:** अद्यतन संपत्ति कर रसीद और DigiLocker e-KYC।',
+      ].join('\n');
+    }
+
     if (asksAboutAcquisition) {
       return [
         '**सरकारी भूमि अधिग्रहण (RFCTLARR 2013) एवं टाइटल फ्रीज़**',
@@ -436,6 +460,17 @@ function getFallbackReply(
       '- **Step 2:** Use the map search bar or **Quick Jump** city buttons to zoom to your parcel, and toggle between **Satellite** (Esri high-res imagery) and **Street** views.',
       '- **Step 3:** Click at least **3 corners** around your plot boundary. Drag any corner marker to refine alignment with fences/bunds, use **Undo Last Point** or **Clear Points** if needed, or click **Fullscreen** for precision.',
       '- **Step 4:** GeoTrust computes exact **WGS84** Sq.m, Guntha, and Acre area automatically and checks for overlaps against neighboring plots before submission.',
+    ].join('\n');
+  }
+
+  if (asksAboutDocuments) {
+    return [
+      '**Required Land Verification Documents (7/12 & Title Proof)**',
+      '- **7/12 Extract (Satbara / Property Record):** Current revenue extract matching your Survey Number and area.',
+      '- **Registered Sale Deed / Ownership Proof (Index-II):** Legal conveyance deed proving ownership.',
+      '- **Property Card / Survey Map:** Official boundary sketch or village map showing parcel dimensions.',
+      '- **Tax Receipt & KYC:** Latest municipal/gram panchayat tax receipt and **DigiLocker e-KYC** verification.',
+      '- *Tip:* You can add a **Custom Label & Note** on every uploaded PDF/image (verified by SHA-256 tamper protection).',
     ].join('\n');
   }
 
@@ -587,53 +622,51 @@ export const chatWithAssistant = async (req: Request, res: Response) => {
     ];
 
     const ai = new GoogleGenAI({ apiKey });
-    const candidateModels = Array.from(
-      new Set([process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash', 'gemini-2.5-flash'])
-    );
+    const modelName = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
+    const GEMINI_TIMEOUT_MS = 8000;
 
     let replyText = '';
-    let lastError: unknown = null;
+    const controller = new AbortController();
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
-    for (const modelName of candidateModels) {
-      try {
-        const response = await ai.models.generateContent({
+    try {
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => {
+          controller.abort();
+          reject(new Error(`Gemini API request timed out after ${GEMINI_TIMEOUT_MS}ms`));
+        }, GEMINI_TIMEOUT_MS);
+      });
+
+      const response = await Promise.race([
+        ai.models.generateContent({
           model: modelName,
           contents,
           config: {
             systemInstruction,
             temperature: 0.4,
             maxOutputTokens: 800,
+            abortSignal: controller.signal,
           },
-        });
+        }),
+        timeoutPromise,
+      ]);
 
-        replyText = (typeof response.text === 'string' ? response.text : '')?.trim() || '';
-        if (replyText) break;
-      } catch (modelErr: any) {
-        lastError = modelErr;
-        const msg = String(modelErr?.message || modelErr || '').toLowerCase();
-        const status = Number(modelErr?.status ?? modelErr?.statusCode ?? modelErr?.code);
-        if (
-          status === 404 ||
-          msg.includes('404') ||
-          msg.includes('not_found') ||
-          msg.includes('not found') ||
-          msg.includes('not supported') ||
-          msg.includes('retired') ||
-          msg.includes('deprecated')
-        ) {
-          console.warn(
-            `Gemini model "${modelName}" returned 404/unavailable, retrying next model...`
-          );
-          continue;
-        }
-        break;
-      }
+      replyText = (typeof response.text === 'string' ? response.text : '')?.trim() || '';
+    } catch (modelErr: any) {
+      const status =
+        modelErr?.status ?? modelErr?.statusCode ?? modelErr?.code ?? 'UNKNOWN';
+      const errMsg =
+        modelErr?.name === 'AbortError' || controller.signal.aborted
+          ? `Timed out after ${GEMINI_TIMEOUT_MS}ms`
+          : String(modelErr?.message || modelErr || 'Unknown Gemini error');
+      console.error(
+        `GeoTrust Assistant Gemini failure [model=${modelName}, status=${status}]: ${errMsg}`
+      );
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
 
     if (!replyText) {
-      if (lastError) {
-        console.warn('Assistant fallback responder activated:', lastError);
-      }
       return res.json({
         success: true,
         reply: getFallbackReply(trimmedMessage, selectedLanguage, snapshot),

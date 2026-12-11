@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MapContainer,
-  Marker,
   TileLayer,
   useMap,
   useMapEvents,
@@ -25,14 +24,6 @@ const OSM_STREET_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 const MapCanvasContext = createContext<L.Canvas | null>(null);
 
 export const useSharedMapCanvasRenderer = () => useContext(MapCanvasContext);
-
-const createRegionBadgeIcon = (district: string, count: number) =>
-  L.divIcon({
-    className: 'geotrust-region-pin',
-    html: `<div style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9999px;background:#0F292E;color:#F7FDFF;border:2px solid #34D399;box-shadow:0 6px 18px rgba(0,0,0,0.42);font-family:'Space Mono',monospace;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer;"><span style="width:8px;height:8px;border-radius:9999px;background:#10B981;display:inline-block;"></span><span>${district} (${count})</span></div>`,
-    iconSize: [140, 32],
-    iconAnchor: [70, 16],
-  });
 
 export const MapLayerToggle: React.FC<{
   mode: MapLayerMode;
@@ -219,6 +210,15 @@ const ViewportBridge: React.FC<{
   return null;
 };
 
+export interface ParcelFitTargetItem {
+  district?: string | null;
+  village?: string | null;
+  taluka?: string | null;
+  coords?: [number, number][];
+  centroid?: [number, number] | null;
+  bbox?: { minLat: number; maxLat: number; minLng: number; maxLng: number } | null;
+}
+
 export interface BaseParcelMapProps {
   center: [number, number];
   zoom: number;
@@ -228,6 +228,7 @@ export interface BaseParcelMapProps {
   parcelCountInView?: number;
   loadingParcels?: boolean;
   regionCounts?: RegionParcelCount[];
+  fitParcels?: ParcelFitTargetItem[];
   onViewportChange?: (bounds: ViewportBoundsQuery, zoom: number) => void;
   externalFlyTarget?: FlyTarget | null;
   searchCompact?: boolean;
@@ -242,11 +243,12 @@ export const BaseParcelMap: React.FC<BaseParcelMapProps> = ({
   center,
   zoom,
   height = '440px',
-  minParcelZoom = 13,
+  minParcelZoom: _minParcelZoom = 1,
   currentZoom,
   parcelCountInView = 0,
   loadingParcels = false,
-  regionCounts = [],
+  regionCounts: _regionCounts = [],
+  fitParcels = [],
   onViewportChange,
   externalFlyTarget = null,
   searchCompact = false,
@@ -286,11 +288,87 @@ export const BaseParcelMap: React.FC<BaseParcelMapProps> = ({
   }, [isFullscreen]);
 
   const effectiveZoom = currentZoom ?? internalZoom;
-  const isZoomedOut = effectiveZoom < minParcelZoom;
 
   const handleViewport = (bounds: ViewportBoundsQuery, nextZoom: number) => {
     setInternalZoom(nextZoom);
     onViewportChange?.(bounds, nextZoom);
+  };
+
+  const handleLocationJump = (loc: {
+    lat: number;
+    lng: number;
+    zoom: number;
+    label: string;
+  }) => {
+    const rawPrimary = loc.label.split(',')[0].trim().toLowerCase();
+    const searchTokens = [rawPrimary];
+    if (rawPrimary.includes('aurangabad') || rawPrimary.includes('sambhajinagar')) {
+      searchTokens.push('sambhajinagar', 'aurangabad');
+    }
+
+    if (fitParcels.length > 0 && rawPrimary.length >= 3) {
+      const matching = fitParcels.filter((p) => {
+        const hay = [p.district, p.village, p.taluka]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return searchTokens.some((tok) => hay.includes(tok));
+      });
+
+      if (matching.length > 0) {
+        let minLat = Infinity;
+        let maxLat = -Infinity;
+        let minLng = Infinity;
+        let maxLng = -Infinity;
+
+        for (const m of matching) {
+          if (m.bbox) {
+            if (m.bbox.minLat < minLat) minLat = m.bbox.minLat;
+            if (m.bbox.maxLat > maxLat) maxLat = m.bbox.maxLat;
+            if (m.bbox.minLng < minLng) minLng = m.bbox.minLng;
+            if (m.bbox.maxLng > maxLng) maxLng = m.bbox.maxLng;
+          } else if (m.centroid) {
+            if (m.centroid[0] < minLat) minLat = m.centroid[0];
+            if (m.centroid[0] > maxLat) maxLat = m.centroid[0];
+            if (m.centroid[1] < minLng) minLng = m.centroid[1];
+            if (m.centroid[1] > maxLng) maxLng = m.centroid[1];
+          }
+        }
+
+        if (
+          Number.isFinite(minLat) &&
+          Number.isFinite(maxLat) &&
+          Number.isFinite(minLng) &&
+          Number.isFinite(maxLng)
+        ) {
+          // Pad tiny single-point bounds so flyToBounds zooms smoothly onto the plot
+          if (Math.abs(maxLat - minLat) < 0.002 && Math.abs(maxLng - minLng) < 0.002) {
+            setFlyTarget({
+              lat: (minLat + maxLat) / 2,
+              lng: (minLng + maxLng) / 2,
+              zoom: 15,
+              nonce: Date.now(),
+            });
+          } else {
+            setFlyTarget({
+              bounds: [
+                [minLat, minLng],
+                [maxLat, maxLng],
+              ],
+              nonce: Date.now(),
+            });
+          }
+          return;
+        }
+      }
+    }
+
+    setFlyTarget({
+      lat: loc.lat,
+      lng: loc.lng,
+      zoom: Math.max(loc.zoom || 15, 14),
+      nonce: Date.now(),
+    });
   };
 
   return (
@@ -298,14 +376,7 @@ export const BaseParcelMap: React.FC<BaseParcelMapProps> = ({
       {!isFullscreen && showQuickJump && (
         <MapLocationSearch
           compact={searchCompact}
-          onSelectLocation={(loc) =>
-            setFlyTarget({
-              lat: loc.lat,
-              lng: loc.lng,
-              zoom: Math.max(loc.zoom || 14, minParcelZoom + 1),
-              nonce: Date.now(),
-            })
-          }
+          onSelectLocation={handleLocationJump}
         />
       )}
 
@@ -327,34 +398,26 @@ export const BaseParcelMap: React.FC<BaseParcelMapProps> = ({
           isFullscreen={isFullscreen}
         />
 
-        {/* Zoom-Gated & Viewport Status Pill (Strictly Clipped Inside Map) */}
+        {/* Compact Status Pill (Strictly Clipped Inside Map) */}
         <div
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
           className={`absolute top-3 left-14 ${
             isFullscreen ? 'z-[1050]' : 'z-[400]'
-          } inline-flex items-center gap-2 px-3 py-1.5 rounded-full backdrop-blur-md border shadow-md max-w-[calc(100%-14rem)] text-xs font-label ${
-            isZoomedOut
-              ? 'bg-warm-sand/95 dark:bg-[#2A200E]/95 border-[#F59E0B]/55 text-on-warm-sand dark:text-warm-gold'
-              : 'bg-light-surface-container/95 dark:bg-dark-surface-container/95 border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface'
-          }`}
+          } inline-flex items-center gap-2 px-3 py-1.5 rounded-full backdrop-blur-md border shadow-md max-w-[calc(100%-14rem)] text-xs font-label bg-light-surface-container/95 dark:bg-dark-surface-container/95 border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface`}
         >
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
               loadingParcels
                 ? 'bg-[#F59E0B] animate-ping'
-                : isZoomedOut
-                ? 'bg-[#F59E0B]'
                 : 'bg-mint-emerald dark:bg-luminous-mint'
             }`}
             aria-hidden="true"
           />
           <span className="truncate">
-            {isZoomedOut
-              ? 'Zoom in to a city/taluka or use Quick Jump to load land parcels'
-              : loadingParcels
-              ? 'Loading viewport parcels...'
-              : `${parcelCountInView} parcel${parcelCountInView === 1 ? '' : 's'} in view • Zoom ${effectiveZoom}`}
+            {loadingParcels
+              ? 'Loading registered parcels...'
+              : `${parcelCountInView} parcel${parcelCountInView === 1 ? '' : 's'} visible • Zoom ${effectiveZoom}`}
           </span>
         </div>
 
@@ -391,25 +454,6 @@ export const BaseParcelMap: React.FC<BaseParcelMapProps> = ({
             <MapSizeInvalidator isFullscreen={isFullscreen} />
             <ViewportBridge onViewportChange={handleViewport} />
             <MapTileLayers mode={layerMode} showLabels={showLabels} />
-
-            {/* Lightweight Region Summary Pins when zoomed out (< 13) */}
-            {isZoomedOut &&
-              regionCounts.map((reg) => (
-                <Marker
-                  key={`region-${reg.district}`}
-                  position={[reg.lat, reg.lng]}
-                  icon={createRegionBadgeIcon(reg.district, reg.count)}
-                  eventHandlers={{
-                    click: () =>
-                      setFlyTarget({
-                        lat: reg.lat,
-                        lng: reg.lng,
-                        zoom: Math.max(14, minParcelZoom + 1),
-                        nonce: Date.now(),
-                      }),
-                  }}
-                />
-              ))}
 
             {children}
           </MapContainer>

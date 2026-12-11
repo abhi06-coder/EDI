@@ -138,8 +138,9 @@ interface UseViewportParcelsOptions<T extends ParcelGeoShape> {
   debounceMs?: number;
   limit?: number;
   initialZoom?: number;
+  fetchAllOnMount?: boolean;
   fetchViewport: (
-    bounds: ViewportBoundsQuery,
+    bounds: ViewportBoundsQuery | undefined,
     signal: AbortSignal
   ) => Promise<T[]>;
   fetchRegionCounts?: (signal: AbortSignal) => Promise<RegionParcelCount[]>;
@@ -147,10 +148,11 @@ interface UseViewportParcelsOptions<T extends ParcelGeoShape> {
 
 export function useViewportParcels<T extends ParcelGeoShape>({
   enabled = true,
-  minZoom = 13,
+  minZoom = 1,
   debounceMs = 300,
-  limit = 250,
+  limit = 500,
   initialZoom = 8,
+  fetchAllOnMount = true,
   fetchViewport,
   fetchRegionCounts,
 }: UseViewportParcelsOptions<T>) {
@@ -170,8 +172,58 @@ export function useViewportParcels<T extends ParcelGeoShape>({
   const timerRef = useRef<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const lastBoundsKeyRef = useRef<string>('');
+  const loadedAllRef = useRef<boolean>(false);
 
-  // Load lightweight region summary pins once when enabled
+  const loadAllParcels = useCallback(async () => {
+    if (!enabled) return;
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setLoading(true);
+    setError(null);
+    try {
+      const items = await fetchViewportRef.current(undefined, controller.signal);
+      if (!controller.signal.aborted) {
+        loadedAllRef.current = true;
+        setParcels(precomputeParcelMeta(Array.isArray(items) ? items : []));
+      }
+    } catch (err: any) {
+      if (
+        controller.signal.aborted ||
+        err?.name === 'CanceledError' ||
+        err?.name === 'AbortError' ||
+        err?.code === 'ERR_CANCELED'
+      ) {
+        return;
+      }
+      setError(err?.response?.data?.message || 'Failed to load registered parcels.');
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
+    }
+  }, [enabled]);
+
+  // Fetch all registered parcels immediately on mount when fetchAllOnMount is enabled
+  useEffect(() => {
+    if (!enabled) {
+      loadedAllRef.current = false;
+      return undefined;
+    }
+    if (fetchAllOnMount) {
+      loadAllParcels();
+    }
+    return () => {
+      if (abortRef.current) {
+        abortRef.current.abort();
+      }
+    };
+  }, [enabled, fetchAllOnMount, loadAllParcels]);
+
+  // Optional region summary metadata (non-blocking)
   useEffect(() => {
     if (!enabled || !fetchRegionsRef.current) return undefined;
     const controller = new AbortController();
@@ -230,6 +282,11 @@ export function useViewportParcels<T extends ParcelGeoShape>({
       setZoom(nextZoom);
       setVisibleBounds(bounds);
 
+      if (fetchAllOnMount) {
+        // All parcels already loaded on mount; viewport updates only drive culling & zoom state
+        return;
+      }
+
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
         timerRef.current = null;
@@ -256,14 +313,19 @@ export function useViewportParcels<T extends ParcelGeoShape>({
         executeFetch(bounds);
       }, debounceMs);
     },
-    [debounceMs, enabled, executeFetch, minZoom]
+    [debounceMs, enabled, executeFetch, fetchAllOnMount, minZoom]
   );
 
   const reloadViewport = useCallback(() => {
-    if (!enabled || zoom < minZoom || !visibleBounds) return;
+    if (!enabled) return;
+    if (fetchAllOnMount) {
+      loadAllParcels();
+      return;
+    }
+    if (zoom < minZoom || !visibleBounds) return;
     lastBoundsKeyRef.current = '';
     executeFetch(visibleBounds);
-  }, [enabled, executeFetch, minZoom, visibleBounds, zoom]);
+  }, [enabled, executeFetch, fetchAllOnMount, loadAllParcels, minZoom, visibleBounds, zoom]);
 
   useEffect(() => {
     return () => {
@@ -275,7 +337,7 @@ export function useViewportParcels<T extends ParcelGeoShape>({
   return {
     zoom,
     visibleBounds,
-    isZoomedOut: zoom < minZoom,
+    isZoomedOut: false,
     parcels,
     regionCounts,
     loading,

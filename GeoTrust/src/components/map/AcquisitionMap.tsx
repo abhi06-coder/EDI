@@ -55,7 +55,7 @@ export const AcquisitionMap: React.FC<AcquisitionMapProps> = ({
   loadingParcels = false,
   onViewportChange,
   externalFlyTarget = null,
-  minParcelZoom = 13,
+  minParcelZoom = 1,
   affectedParcels,
   canEdit,
   focusedParcelId,
@@ -79,20 +79,32 @@ export const AcquisitionMap: React.FC<AcquisitionMapProps> = ({
       if (affectedIds.has(parcel.id)) {
         return {
           color: '#F59E0B',
-          fillColor: 'rgba(245, 158, 11, 0.14)',
-          fillOpacity: 0.14,
-          weight: 2,
+          fillColor: '#F59E0B',
+          fillOpacity: 0.45,
+          weight: 2.5,
           dashArray: '5, 5',
         };
       }
       return {
-        color: '#10B981',
-        fillColor: 'rgba(16, 185, 129, 0.16)',
-        fillOpacity: 0.16,
-        weight: 2,
+        color: '#34D399',
+        fillColor: '#10B981',
+        fillOpacity: 0.45,
+        weight: 2.5,
       };
     },
     [affectedIds]
+  );
+
+  const fitParcels = useMemo(
+    () =>
+      activeParcelMetas.map((m) => ({
+        district: m.item.district,
+        village: m.item.village,
+        coords: m.coords,
+        centroid: m.centroid,
+        bbox: m.bbox,
+      })),
+    [activeParcelMetas]
   );
 
   const initialCenter: [number, number] = useMemo(() => {
@@ -131,6 +143,7 @@ export const AcquisitionMap: React.FC<AcquisitionMapProps> = ({
       parcelCountInView={activeParcelMetas.length}
       loadingParcels={loadingParcels}
       regionCounts={regionCounts}
+      fitParcels={fitParcels}
       onViewportChange={onViewportChange}
       externalFlyTarget={externalFlyTarget}
       bottomLeftHud={legendHud}
@@ -139,7 +152,7 @@ export const AcquisitionMap: React.FC<AcquisitionMapProps> = ({
         parcels={activeParcelMetas}
         zoom={currentZoom ?? initialZoom}
         visibleBounds={visibleBounds}
-        minRenderZoom={minParcelZoom}
+        minRenderZoom={1}
         inlineLabelZoom={15}
         getPolygonStyle={getParcelStyle}
       />

@@ -37,9 +37,10 @@ const QUICK_JUMP_CITIES: SearchLocationResult[] = [
 ];
 
 export interface FlyTarget {
-  lat: number;
-  lng: number;
-  zoom: number;
+  lat?: number;
+  lng?: number;
+  zoom?: number;
+  bounds?: [[number, number], [number, number]];
   nonce: number;
 }
 
@@ -50,8 +51,21 @@ export const MapFlyController: React.FC<{ target: FlyTarget | null }> = ({
 
   useEffect(() => {
     if (!target) return;
-    map.flyTo([target.lat, target.lng], target.zoom, { duration: 1.0 });
-  }, [map, target?.lat, target?.lng, target?.zoom, target?.nonce]);
+    if (target.bounds) {
+      map.flyToBounds(target.bounds, {
+        padding: [40, 40],
+        maxZoom: 16,
+        duration: 1.0,
+      });
+    } else if (
+      typeof target.lat === 'number' &&
+      typeof target.lng === 'number'
+    ) {
+      map.flyTo([target.lat, target.lng], target.zoom ?? 15, {
+        duration: 1.0,
+      });
+    }
+  }, [map, target?.lat, target?.lng, target?.zoom, target?.bounds, target?.nonce]);
 
   return null;
 };
