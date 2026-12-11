@@ -96,12 +96,6 @@ export const Sidebar: React.FC = () => {
                   </span>
                   <span className="min-w-0 flex-1 truncate">Govt Acquisitions</span>
                 </NavLink>
-                <NavLink to="/ledger" title="Blockchain Ledger" className={linkClass}>
-                  <span className="material-symbols-outlined text-title-md shrink-0" aria-hidden="true">
-                    link
-                  </span>
-                  <span className="min-w-0 flex-1 truncate">Blockchain Ledger</span>
-                </NavLink>
                 <NavLink to="/profile" title="Profile & DigiLocker" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md shrink-0" aria-hidden="true">
                     verified_user
@@ -133,12 +127,6 @@ export const Sidebar: React.FC = () => {
                     account_balance
                   </span>
                   <span className="min-w-0 flex-1 truncate">Govt Acquisitions</span>
-                </NavLink>
-                <NavLink to="/ledger" title="Blockchain Ledger" className={linkClass}>
-                  <span className="material-symbols-outlined text-title-md shrink-0" aria-hidden="true">
-                    link
-                  </span>
-                  <span className="min-w-0 flex-1 truncate">Blockchain Ledger</span>
                 </NavLink>
                 <NavLink to="/profile" title="Profile & DigiLocker" className={linkClass}>
                   <span className="material-symbols-outlined text-title-md shrink-0" aria-hidden="true">
