@@ -490,6 +490,8 @@ export const TrackApplicationPage: React.FC = () => {
           onClose={() => setShowCertificate(false)}
           applicationNumber={data.applicationNumber}
           surveyNumber={details.property.surveyNumber}
+          ulpin={details.property.ulpin}
+          propertyId={details.property.id}
           propertyType={details.property.propertyType}
           ownerName={details.applicant?.fullName || user?.fullName || 'Verified Owner'}
           ownerKycVerified={details.applicant?.isKycVerified ?? user?.isKycVerified}

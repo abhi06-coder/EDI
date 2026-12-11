@@ -3,6 +3,8 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { propertyService } from '../services/propertyService';
 import { acquisitionService } from '../services/acquisitionService';
+import { useViewportParcels } from '../hooks/useViewportParcels';
+import { FlyTarget } from '../components/map/MapLocationSearch';
 import {
   AcquisitionAnalysisResult,
   AcquisitionCategory,
@@ -72,7 +74,8 @@ export const AcquisitionPage: React.FC = () => {
   const isOfficer = user?.role === 'VERIFICATION_OFFICER';
   const isCitizen = user?.role === 'USER';
 
-  const [nearbyParcels, setNearbyParcels] = useState<NearbyBoundary[]>([]);
+  const [citizenParcels, setCitizenParcels] = useState<NearbyBoundary[]>([]);
+  const [fullPlotChoices, setFullPlotChoices] = useState<NearbyBoundary[]>([]);
   const [savedProjects, setSavedProjects] = useState<GovernmentAcquisition[]>(
     []
   );
@@ -80,6 +83,7 @@ export const AcquisitionPage: React.FC = () => {
     useState<GovernmentAcquisition | null>(null);
   const [selectedId, setSelectedId] = useState<string>('');
   const [loading, setLoading] = useState(true);
+  const [mapFlyTarget, setMapFlyTarget] = useState<FlyTarget | null>(null);
 
   // Admin Creation / Draft State
   const [projectName, setProjectName] = useState('');
@@ -145,6 +149,26 @@ export const AcquisitionPage: React.FC = () => {
   const analyzeReqRef = useRef(0);
   const mapRef = useRef<HTMLDivElement>(null);
 
+  const viewportState = useViewportParcels<NearbyBoundary>({
+    enabled: !isCitizen,
+    minZoom: 13,
+    debounceMs: 300,
+    limit: 250,
+    initialZoom: 8,
+    fetchViewport: useCallback(async (bounds, signal: AbortSignal) => {
+      const res = await propertyService.getNearbyBoundaries(
+        undefined,
+        bounds,
+        signal
+      );
+      return res.success && Array.isArray(res.data) ? res.data : [];
+    }, []),
+    fetchRegionCounts: useCallback(async (signal: AbortSignal) => {
+      const res = await propertyService.getRegionCounts(signal);
+      return res.success && Array.isArray(res.data) ? res.data : [];
+    }, []),
+  });
+
   const loadProjectDetails = useCallback(async (id: string) => {
     setError(null);
     setAnalyzing(true);
@@ -159,12 +183,21 @@ export const AcquisitionPage: React.FC = () => {
         setProjectCategory(acquisition.projectCategory);
         setSelectionMode(acquisition.selectionMode);
         setWidthMeters(acquisition.widthMeters || 18);
-        setWaypoints(acquisition.geometryInput || []);
+        const pts = acquisition.geometryInput || [];
+        setWaypoints(pts);
         setRatePerSqm(acquisition.ratePerSqm);
         setMultiplierFactor(acquisition.multiplierFactor);
         setSolatiumPercent(acquisition.solatiumPercent);
         setVerificationRemarks(acquisition.verificationRemarks || '');
         setAnalysis(liveAnalysis);
+        if (pts.length > 0) {
+          setMapFlyTarget({
+            lat: pts[0].lat,
+            lng: pts[0].lng,
+            zoom: 15,
+            nonce: Date.now(),
+          });
+        }
         try {
           const claimsRes = await acquisitionService.getClaims(id);
           if (claimsRes.success && Array.isArray(claimsRes.data)) {
@@ -187,37 +220,34 @@ export const AcquisitionPage: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      (isCitizen
-        ? propertyService.getProperties(1, 100)
-        : propertyService.getNearbyBoundaries()
-      ).catch(() => null),
+    const tasks: [Promise<any>, Promise<any>] = [
+      isCitizen
+        ? propertyService.getProperties(1, 100).catch(() => null)
+        : Promise.resolve(null),
       acquisitionService.getAll().catch(() => null),
-    ])
+    ];
+
+    Promise.all(tasks)
       .then(([parcelsRes, acqRes]) => {
         if (!active) return;
 
-        if (parcelsRes?.success) {
-          if (isCitizen && Array.isArray(parcelsRes.data)) {
-            const ownBoundaries: NearbyBoundary[] = (parcelsRes.data as any[])
-              .filter(
-                (p) =>
-                  Array.isArray(p.boundary) &&
-                  p.boundary.length >= 3 &&
-                  p.deletionStatus !== 'APPROVED'
-              )
-              .map((p) => ({
-                id: p.id,
-                surveyNumber: p.surveyNumber,
-                village: p.village,
-                district: p.district,
-                status: p.applications?.[0]?.status || 'REGISTERED',
-                boundary: p.boundary,
-              }));
-            setNearbyParcels(ownBoundaries);
-          } else if (Array.isArray(parcelsRes.data)) {
-            setNearbyParcels(parcelsRes.data as NearbyBoundary[]);
-          }
+        if (isCitizen && parcelsRes?.success && Array.isArray(parcelsRes.data)) {
+          const ownBoundaries: NearbyBoundary[] = (parcelsRes.data as any[])
+            .filter(
+              (p) =>
+                Array.isArray(p.boundary) &&
+                p.boundary.length >= 3 &&
+                p.deletionStatus !== 'APPROVED'
+            )
+            .map((p) => ({
+              id: p.id,
+              surveyNumber: p.surveyNumber,
+              village: p.village,
+              district: p.district,
+              status: p.applications?.[0]?.status || 'REGISTERED',
+              boundary: p.boundary,
+            }));
+          setCitizenParcels(ownBoundaries);
         }
 
         if (acqRes?.success && Array.isArray(acqRes.data)) {
@@ -281,37 +311,6 @@ export const AcquisitionPage: React.FC = () => {
     },
     [isAdmin]
   );
-
-  useEffect(() => {
-    if (!isAdmin || selectedId) return undefined;
-    const minPts = selectionMode === 'POLYGON' ? 3 : 2;
-    if (waypoints.length < minPts) {
-      setAnalysis(null);
-      return undefined;
-    }
-
-    const timer = window.setTimeout(() => {
-      runLiveAnalysis(
-        selectionMode,
-        waypoints,
-        widthMeters,
-        ratePerSqm,
-        multiplierFactor,
-        solatiumPercent
-      );
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [
-    isAdmin,
-    selectedId,
-    selectionMode,
-    waypoints,
-    widthMeters,
-    ratePerSqm,
-    multiplierFactor,
-    solatiumPercent,
-    runLiveAnalysis,
-  ]);
 
   const handleResetProject = () => {
     setSelectedId('');
@@ -996,7 +995,9 @@ export const AcquisitionPage: React.FC = () => {
               waypoints={waypoints}
               widthMeters={widthMeters}
               acquisitionPolygon={analysis?.acquisitionPolygon || null}
-              nearbyParcels={nearbyParcels}
+              nearbyParcels={citizenParcels}
+              minParcelZoom={1}
+              externalFlyTarget={mapFlyTarget}
               affectedParcels={mapAffectedParcels}
               canEdit={false}
               focusedParcelId={focusedParcelId}
@@ -1158,6 +1159,16 @@ export const AcquisitionPage: React.FC = () => {
                       setSelectionMode('POLYGON');
                       setWaypoints([]);
                       setAnalysis(null);
+                      if (fullPlotChoices.length === 0) {
+                        propertyService
+                          .getNearbyBoundaries()
+                          .then((r) => {
+                            if (r.success && Array.isArray(r.data)) {
+                              setFullPlotChoices(r.data);
+                            }
+                          })
+                          .catch(() => {});
+                      }
                     }}
                     className={`py-1.5 px-2 rounded-full font-label text-[11px] ${
                       acquisitionUiMode === 'FULL_PLOT'
@@ -1180,7 +1191,11 @@ export const AcquisitionPage: React.FC = () => {
                     onChange={(e) => {
                       const propId = e.target.value;
                       setTargetPropertyId(propId);
-                      const chosen = nearbyParcels.find((p) => p.id === propId);
+                      const pool =
+                        fullPlotChoices.length > 0
+                          ? fullPlotChoices
+                          : viewportState.parcels.map((p) => p.item);
+                      const chosen = pool.find((p) => p.id === propId);
                       if (chosen && chosen.boundary.length >= 3) {
                         setSelectionMode('POLYGON');
                         const pts = chosen.boundary.map(([lat, lng]) => ({
@@ -1188,14 +1203,13 @@ export const AcquisitionPage: React.FC = () => {
                           lng,
                         }));
                         setWaypoints(pts);
-                        runLiveAnalysis(
-                          'POLYGON',
-                          pts,
-                          widthMeters,
-                          ratePerSqm,
-                          multiplierFactor,
-                          solatiumPercent
-                        );
+                        setMapFlyTarget({
+                          lat: pts[0].lat,
+                          lng: pts[0].lng,
+                          zoom: 16,
+                          nonce: Date.now(),
+                        });
+                        setAnalysis(null);
                       } else {
                         setWaypoints([]);
                         setAnalysis(null);
@@ -1204,7 +1218,10 @@ export const AcquisitionPage: React.FC = () => {
                     className="w-full px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant text-xs font-mono"
                   >
                     <option value="">-- Choose Parcel Boundary (100% Plot) --</option>
-                    {nearbyParcels
+                    {(fullPlotChoices.length > 0
+                      ? fullPlotChoices
+                      : viewportState.parcels.map((p) => p.item)
+                    )
                       .filter((p) => p.boundary.length >= 3)
                       .sort((a, b) =>
                         a.status === 'APPROVED' && b.status !== 'APPROVED' ? -1 : 1
@@ -1551,8 +1568,10 @@ export const AcquisitionPage: React.FC = () => {
                 Satellite Acquisition &amp; Parcel Intersection Map
               </h2>
               <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                {nearbyParcels.length} Active Parcels •{' '}
-                {isAdmin ? 'Interactive Draw' : 'Read-Only Inspection'}
+                {viewportState.isZoomedOut
+                  ? `${viewportState.regionCounts.reduce((s, r) => s + r.count, 0)} Registered Plots (Zoom >= 13)`
+                  : `${viewportState.parcels.length} Parcels in View`}{' '}
+                • {isAdmin ? 'Interactive Draw' : 'Read-Only Inspection'}
               </span>
             </div>
 
@@ -1566,7 +1585,14 @@ export const AcquisitionPage: React.FC = () => {
                 waypoints={waypoints}
                 widthMeters={widthMeters}
                 acquisitionPolygon={analysis?.acquisitionPolygon || null}
-                nearbyParcels={nearbyParcels}
+                nearbyParcels={[]}
+                viewportParcels={viewportState.parcels}
+                regionCounts={viewportState.regionCounts}
+                currentZoom={viewportState.zoom}
+                visibleBounds={viewportState.visibleBounds}
+                loadingParcels={viewportState.loading}
+                onViewportChange={viewportState.handleViewportChange}
+                externalFlyTarget={mapFlyTarget}
                 affectedParcels={mapAffectedParcels}
                 canEdit={isAdmin}
                 focusedParcelId={focusedParcelId}

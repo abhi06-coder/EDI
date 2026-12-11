@@ -75,17 +75,68 @@ router.get('/stats', async (_req: Request, res: Response) => {
 });
 
 router.get(
+  '/parcels/region-counts',
+  authenticate,
+  authorize('ADMIN'),
+  async (_req: Request, res: Response) => {
+    try {
+      const grouped = await prisma.property.groupBy({
+        by: ['district'],
+        where: { deletionStatus: { not: 'APPROVED' } },
+        _count: { _all: true },
+        _avg: { latitude: true, longitude: true },
+      });
+
+      const regions = grouped
+        .map((row) => ({
+          district: row.district,
+          count: row._count._all,
+          lat: row._avg.latitude !== null ? Number(Number(row._avg.latitude).toFixed(6)) : 19.076,
+          lng: row._avg.longitude !== null ? Number(Number(row._avg.longitude).toFixed(6)) : 73.8,
+        }))
+        .filter((r) => r.count > 0);
+
+      return sendSuccess(res, 'Registry region counts retrieved', regions);
+    } catch (err) {
+      console.error('Registry region counts error:', err);
+      return sendError(res, 'Failed to retrieve region counts', 500);
+    }
+  }
+);
+
+router.get(
   '/parcels/search',
   authenticate,
   authorize('ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+      const minLat = Number(req.query.minLat);
+      const maxLat = Number(req.query.maxLat);
+      const minLng = Number(req.query.minLng);
+      const maxLng = Number(req.query.maxLng);
+      const hasBounds =
+        Number.isFinite(minLat) &&
+        Number.isFinite(maxLat) &&
+        Number.isFinite(minLng) &&
+        Number.isFinite(maxLng) &&
+        minLat <= maxLat &&
+        minLng <= maxLng;
+      const rawLimit = parseInt(String(req.query.limit ?? '500'), 10);
+      const limit = Number.isFinite(rawLimit)
+        ? Math.min(500, Math.max(1, rawLimit))
+        : 500;
 
-      const where =
-        q.length > 0
+      const where = {
+        deletionStatus: { not: 'APPROVED' },
+        ...(hasBounds
           ? {
-              deletionStatus: { not: 'APPROVED' },
+              latitude: { gte: minLat, lte: maxLat },
+              longitude: { gte: minLng, lte: maxLng },
+            }
+          : {}),
+        ...(q.length > 0
+          ? {
               OR: [
                 { ulpin: { contains: q, mode: 'insensitive' as const } },
                 { surveyNumber: { contains: q, mode: 'insensitive' as const } },
@@ -99,11 +150,12 @@ router.get(
                 },
               ],
             }
-          : { deletionStatus: { not: 'APPROVED' } };
+          : {}),
+      };
 
       const parcels = await prisma.property.findMany({
         where,
-        take: 500,
+        take: limit,
         orderBy: { createdAt: 'desc' },
         select: {
           id: true,

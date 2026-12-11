@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { KycBadge } from './KycBadge';
 import { generateQrMatrix } from '../../utils/qrCode';
 import {
@@ -11,6 +11,8 @@ interface VerificationCertificateModalProps {
   onClose: () => void;
   applicationNumber: string;
   surveyNumber: string;
+  ulpin?: string | null;
+  propertyId?: string;
   propertyType: string;
   ownerName: string;
   ownerKycVerified?: boolean;
@@ -35,6 +37,8 @@ export const VerificationCertificateModal: React.FC<
   onClose,
   applicationNumber,
   surveyNumber,
+  ulpin,
+  propertyId,
   propertyType,
   ownerName,
   ownerKycVerified,
@@ -51,6 +55,15 @@ export const VerificationCertificateModal: React.FC<
   officerName,
   officerRemarks,
 }) => {
+  const [copiedUlpin, setCopiedUlpin] = useState(false);
+
+  const resolvedUlpin = useMemo(() => {
+    const cleanUlpin = typeof ulpin === 'string' ? ulpin.trim() : '';
+    if (cleanUlpin) return cleanUlpin;
+    const cleanPropId = typeof propertyId === 'string' ? propertyId.trim() : '';
+    if (cleanPropId) return cleanPropId;
+    return applicationNumber;
+  }, [ulpin, propertyId, applicationNumber]);
   const areaStats = useMemo(() => {
     const validPts = Array.isArray(boundary) ? boundary : [];
     let sqMeters = 0;
@@ -75,10 +88,23 @@ export const VerificationCertificateModal: React.FC<
   const qrPayload = useMemo(() => {
     const base =
       typeof window !== 'undefined' ? window.location.origin : 'https://geotrust';
-    return `${base}/verify?ref=${encodeURIComponent(
-      applicationNumber
-    )}&survey=${encodeURIComponent(surveyNumber)}`;
-  }, [applicationNumber, surveyNumber]);
+    const params = new URLSearchParams({
+      ref: applicationNumber,
+      survey: surveyNumber,
+      ulpin: resolvedUlpin,
+    });
+    return `${base}/verify?${params.toString()}`;
+  }, [applicationNumber, surveyNumber, resolvedUlpin]);
+
+  const handleCopyUlpin = () => {
+    if (!resolvedUlpin || typeof navigator === 'undefined' || !navigator.clipboard) {
+      return;
+    }
+    navigator.clipboard.writeText(resolvedUlpin).then(() => {
+      setCopiedUlpin(true);
+      setTimeout(() => setCopiedUlpin(false), 1800);
+    }).catch(() => {});
+  };
 
   const qrMatrix = useMemo(() => generateQrMatrix(qrPayload), [qrPayload]);
 
@@ -118,8 +144,9 @@ export const VerificationCertificateModal: React.FC<
               Digital Land Clearance &amp; Verification Certificate
             </h2>
             <p className="font-mono text-xs text-gray-600">
-              Certificate Ref: <strong>{applicationNumber}</strong> • Status:{' '}
-              <span className="text-[#1B6B4F] font-bold">APPROVED</span>
+              Certificate Ref: <strong>{applicationNumber}</strong> • Unique Plot
+              ID (ULPIN): <strong className="text-[#1B6B4F]">{resolvedUlpin}</strong>{' '}
+              • Status: <span className="text-[#1B6B4F] font-bold">APPROVED</span>
             </p>
           </div>
 
@@ -169,6 +196,27 @@ export const VerificationCertificateModal: React.FC<
 
         {/* Parcel & Owner Details Grid */}
         <section className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-[#FAF9F6] border border-[#1B6B4F]/20 p-4 text-xs">
+          <div className="sm:col-span-2 rounded-lg bg-[#ECFDF5] border border-[#1B6B4F]/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <span className="font-mono uppercase text-[10px] text-[#065F46] font-bold tracking-wider block">
+                Unique Plot ID (ULPIN)
+              </span>
+              <strong className="font-mono text-base sm:text-lg tracking-wider text-[#0F292E] break-all">
+                {resolvedUlpin}
+              </strong>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopyUlpin}
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-[#1B6B4F]/35 text-[11px] font-mono font-semibold text-[#1B6B4F] hover:bg-[#1B6B4F]/5 print:hidden"
+            >
+              <span className="material-symbols-outlined text-xs" aria-hidden="true">
+                {copiedUlpin ? 'check' : 'content_copy'}
+              </span>
+              <span>{copiedUlpin ? 'Copied' : 'Copy ULPIN'}</span>
+            </button>
+          </div>
+
           <div>
             <span className="font-mono uppercase text-[10px] text-gray-500 block">
               Survey / Gat / Plot Number

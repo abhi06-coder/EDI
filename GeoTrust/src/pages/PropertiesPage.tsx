@@ -796,6 +796,8 @@ export const PropertiesPage: React.FC = () => {
               ?.applicationNumber || `GT-CERT-${certificateProp.surveyNumber}`
           }
           surveyNumber={certificateProp.surveyNumber}
+          ulpin={certificateProp.ulpin}
+          propertyId={certificateProp.id}
           propertyType={certificateProp.propertyType}
           ownerName={
             certificateProp.owner?.fullName ||

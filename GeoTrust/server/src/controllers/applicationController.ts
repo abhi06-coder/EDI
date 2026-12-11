@@ -3,6 +3,7 @@ import prisma from '../config/database';
 import { AuthRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
 import { generateApplicationNumber } from '../utils/generateRef';
+import { mintUlpinFromCentroid } from '../utils/ulpin';
 
 export const submitApplication = async (req: AuthRequest, res: Response) => {
   const { propertyId, applicantRemarks, documentIds } = req.body;
@@ -147,7 +148,28 @@ export const getApplicationById = async (req: AuthRequest, res: Response) => {
       return sendError(res, 'Access denied', 403);
     }
 
-    return sendSuccess(res, 'Application details retrieved', app);
+    const enrichedApp =
+      app.property && !app.property.ulpin
+        ? {
+            ...app,
+            property: {
+              ...app.property,
+              ulpin:
+                mintUlpinFromCentroid(
+                  app.property.latitude != null
+                    ? Number(app.property.latitude)
+                    : null,
+                  app.property.longitude != null
+                    ? Number(app.property.longitude)
+                    : null,
+                  app.property.state,
+                  app.property.id
+                ) || app.property.id,
+            },
+          }
+        : app;
+
+    return sendSuccess(res, 'Application details retrieved', enrichedApp);
   } catch (err) {
     console.error('submitApplication error:', err);
     return sendError(res, 'Internal server error', 500);

@@ -40,23 +40,25 @@ LANGUAGE & STYLE RULES:
 - Match the requested language rule strictly.`;
 
 function normalizeLanguage(lang: unknown): ChatLanguage {
-  if (lang === 'en' || lang === 'mr' || lang === 'hi' || lang === 'auto') {
-    return lang;
-  }
+  if (typeof lang !== 'string') return 'auto';
+  const normalized = lang.trim().toLowerCase();
+  if (normalized === 'en' || normalized === 'english') return 'en';
+  if (normalized === 'mr' || normalized === 'marathi' || normalized === 'मराठी') return 'mr';
+  if (normalized === 'hi' || normalized === 'hindi' || normalized === 'हिंदी') return 'hi';
   return 'auto';
 }
 
 function buildLanguageDirective(language: ChatLanguage): string {
   switch (language) {
     case 'mr':
-      return 'STRICT OUTPUT LANGUAGE: Reply entirely in clear, natural Marathi (मराठी, Devanagari script). Keep technical terms like Survey No., Acre, Guntha, 7/12, Satellite Map easy to understand.';
+      return 'STRICT OUTPUT LANGUAGE (मराठी): Reply entirely in clear, natural Marathi (मराठी, Devanagari script). Keep technical terms like Survey No., ULPIN, Acre, Guntha, 7/12, FSI, and Satellite Map easy to understand.';
     case 'hi':
-      return 'STRICT OUTPUT LANGUAGE: Reply entirely in clear, natural Hindi (हिंदी, Devanagari script). Keep technical terms like Survey No., Acre, Guntha, 7/12, Satellite Map easy to understand.';
+      return 'STRICT OUTPUT LANGUAGE (हिंदी): Reply entirely in clear, natural Hindi (हिंदी, Devanagari script). Keep technical terms like Survey No., ULPIN, Acre, Guntha, 7/12, FSI, and Satellite Map easy to understand.';
     case 'en':
-      return 'STRICT OUTPUT LANGUAGE: Reply entirely in clear, concise English.';
+      return 'STRICT OUTPUT LANGUAGE (English): Reply entirely in clear, concise English.';
     case 'auto':
     default:
-      return 'LANGUAGE RULE: Automatically detect the language of the user\'s latest message (English, Marathi / मराठी, or Hindi / हिंदी) and reply strictly in that same language.';
+      return 'LANGUAGE RULE (Auto): Automatically detect the language of the user\'s latest message (English, Marathi / मराठी, or Hindi / हिंदी) and reply strictly in that same language.';
   }
 }
 
@@ -221,24 +223,78 @@ function getFallbackReply(
   const looksHindi =
     language === 'hi' || (language === 'auto' && hasDevanagari && !looksMarathi);
 
-  const asksAboutPersonalRecords =
-    /(my |parcel|plot|ulpin|status|encumbrance|application|survey|खतौनी|उतारा|माझा|माझी|माझे|स्टेटस|भूखंड|प्लॉट)/.test(
+  // 1. Check instructional "how-to" & domain intents BEFORE the Account Summary check
+  const asksAboutRedBoundary =
+    /(red|overlap|encroach|crimson|लाल|ओव्हरलॅप|अतिक्रमण)/.test(lower);
+  const asksAboutBoundaryMarking =
+    /(mark|draw|corner|satellite map|boundary|कोपर|नकाशा|सीमा|मार्क|ड्रॉ|सैटेलाइट|नक्शा|कॉर्नर)/.test(
+      lower
+    );
+  const asksAboutAcquisition =
+    /(acquisition|aquisition|corridor|rfctlarr|compensation|freeze|solatium|भूसंपादन|मुआवजा|अधिग्रहण|फ्रीज)/.test(
       lower
     );
   const asksAboutBandhkam =
     /(bandhkam|fsi|dcr|building|permit|setback|plinth|occupancy|commencement|बांधकाम|परवानगी|भवन|नक्शा)/.test(
       lower
     );
-  const asksAboutAcquisition =
-    /(acqui|compen|rfctlarr|solatium|corridor|भूसंपादन|मुआवजा|अधिग्रहण)/.test(lower);
-  const asksAboutRedBoundary =
-    /(red|overlap|encroach|crimson|लाल|सीमा|ओव्हरलॅप)/.test(lower);
   const asksAboutConversion =
-    /(guntha|acre|hectare|sq|convert|गुंठ|एकर|एकड़|क्षेत्रफळ)/.test(lower);
+    /(guntha|acre|hectare|sq\.?\s?m|sq\.?\s?ft|convert|गुंठ|एकर|एकड़|क्षेत्रफळ)/.test(lower);
+
+  // 2. Only return Account Summary when the user explicitly asks for personal account/records
+  const asksAboutAccountSummary =
+    /(my account|my parcels?|my status|my permits?|माझे भूखंड|माझी खाती|माझा स्टेटस|माझ्या परवानग्या|मेरा खाता|मेरे भूखंड|मेरा स्टेटस|मेरी अनुमति|मेरा अकाउंट)/.test(
+      lower
+    );
 
   if (looksMarathi) {
-    const lines = ['**GeoTrust सहाय्यक**', ''];
-    if (snapshot && asksAboutPersonalRecords) {
+    if (asksAboutRedBoundary) {
+      return [
+        '**सीमा लाल (Crimson Red) का दिसते?**',
+        '- तुमचा कोपरा किंवा प्लॉट सीमा आधीपासून नोंदवलेल्या भूखंडाच्या आत किंवा **1 मीटरच्या आत** आल्यास Turf.js तपासणी सीमा लाल दाखवते.',
+        '- लाल कोपऱ्याचे मार्कर ड्रॅग करून मोकळ्या जागेवर नेल्यास नोंदणी सुरू करता येते.',
+      ].join('\n');
+    }
+
+    if (asksAboutBoundaryMarking) {
+      return [
+        '**सॅटेलाइट नकाशावर प्लॉट सीमा कशी मार्क करावी (Boundary Marking Guide)**',
+        '- **पायरी १:** *+ Add Property* उघडून Survey No., क्षेत्रफळ आणि गाव/जिल्हा निवडा.',
+        '- **पायरी २:** नकाशावरील **Quick Jump** किंवा सर्च बार वापरून तुमच्या गावावर झूम करा आणि **Satellite / Street** लेयर वापरा.',
+        '- **पायरी ३:** प्लॉटच्या किमान **3 कोपऱ्यांवर** क्लिक करा — तुम्ही कोपऱ्यांचे मार्कर ड्रॅग करू शकता, **Undo Last Point** वापरू शकता किंवा अचूकतेसाठी **Fullscreen** उघडू शकता.',
+        '- **पायरी ४:** प्रणाली **WGS84** प्रमाणे Sq.m, Guntha व Acres मोजते आणि कोणताही ओव्हरलॅप नसल्याची खात्री करते.',
+      ].join('\n');
+    }
+
+    if (asksAboutAcquisition) {
+      return [
+        '**शासकीय भूसंपादन (RFCTLARR 2013) व टायटल फ्रीझ प्रणाली**',
+        '- **कॉरिडॉर आणि पूर्ण प्लॉट मॅपिंग:** Admin प्रकल्पाचा रस्ता/कॅनॉल कॉरिडॉर किंवा **100% Full Plot** भूसंपादन झोन मॅप करतात (`PROPOSED`), Verification Officer क्षेत्र तपासणी करतात (`OFFICER_VERIFIED`), आणि नंतर अंतिम अवॉर्ड (`AWARD_PUBLISHED`) प्रसिद्ध होतो.',
+        '- **स्वयंचलित टायटल फ्रीझ (Freeze Lock):** भूसंपादन झोनला स्पर्श करणाऱ्या प्लॉट्सवर आपोआप `GOVT_ACQUISITION_FREEZE` लॉक लागतो, ज्यामुळे त्या दरम्यान बांधकाम परवानगी किंवा चुकीचे व्यवहार थांबवले जातात.',
+        '- **RFCTLARR 2013 भरपाई सूत्र:** `बाधित चौ.मी. × दर (₹/चौ.मी.) × गुणक (Multiplier) + 100% सांत्वन रक्कम (Solatium)`.',
+      ].join('\n');
+    }
+
+    if (asksAboutBandhkam) {
+      return [
+        '**बांधकाम परवानगी (UDCPR Bandhkam Parwanagi)**',
+        '- **पात्रता:** मंजूर भूखंड, **CLEAR** बोजा स्थिती (Bank Mortgage / Court Stay / Govt Freeze नसलेला) आणि NA जमीन प्रकार आवश्यक.',
+        '- **FSI व सेटबॅक प्री-चेक:** प्लॉट क्षेत्रफळ व रस्त्याच्या रुंदीनुसार परवानगीयोग्य FSI (1.1 ते 2.0+) तपासून अर्ज सबमिट करा.',
+        '- **टप्पे:** *SUBMITTED* -> *OFFICER_RECOMMENDED* -> *Commencement Certificate (CC)* -> *Plinth Inspection* -> *QR Occupancy Certificate (OC)*.',
+      ].join('\n');
+    }
+
+    if (asksAboutConversion) {
+      return [
+        '**जमीन क्षेत्रफळ रूपांतरण (WGS84)**',
+        '- **1 एकर** = **40 गुंठे** = **4,046.86 चौ.मी.**',
+        '- **1 गुंठा** = **1,011.71 चौ.मी.** = **1,089 चौ.फूट**',
+        '- **1 हेक्टर** = **10,000 चौ.मी.** ≈ **2.471 एकर**',
+      ].join('\n');
+    }
+
+    if (snapshot && asksAboutAccountSummary) {
+      const lines = ['**GeoTrust सहाय्यक**', ''];
       lines.push(
         `नमस्कार **${snapshot.fullName}** (${snapshot.role}) — DigiLocker KYC: **${
           snapshot.isKycVerified ? 'सत्यापित ✓' : 'प्रलंबित'
@@ -269,23 +325,6 @@ function getFallbackReply(
       return lines.join('\n');
     }
 
-    if (asksAboutBandhkam) {
-      return [
-        '**बांधकाम परवानगी (UDCPR Bandhkam Parwanagi)**',
-        '- **पात्रता:** मंजूर भूखंड, **CLEAR** बोजा स्थिती (Bank Mortgage / Court Stay / Govt Freeze नसलेला) आणि NA जमीन प्रकार आवश्यक.',
-        '- **FSI व सेटबॅक प्री-चेक:** प्लॉट क्षेत्रफळ व रस्त्याच्या रुंदीनुसार परवानगीयोग्य FSI (1.1 ते 2.0+) तपासून अर्ज सबमिट करा.',
-        '- **टप्पे:** *SUBMITTED* -> *OFFICER_RECOMMENDED* -> *Commencement Certificate (CC)* -> *Plinth Inspection* -> *QR Occupancy Certificate (OC)*.',
-      ].join('\n');
-    }
-
-    if (asksAboutRedBoundary) {
-      return [
-        '**सीमा लाल (Crimson Red) का दिसते?**',
-        '- तुमचा कोपरा किंवा प्लॉट सीमा आधीपासून नोंदवलेल्या भूखंडाच्या आत किंवा **1 मीटरच्या आत** आल्यास Turf.js तपासणी सीमा लाल दाखवते.',
-        '- लाल कोपऱ्याचे मार्कर ड्रॅग करून मोकळ्या जागेवर नेल्यास नोंदणी सुरू करता येते.',
-      ].join('\n');
-    }
-
     return [
       '**GeoTrust सहाय्यक — झटपट मार्गदर्शन**',
       '- **नवीन प्लॉट नोंदणी:** *Add Property* पेजवर Survey No., क्षेत्रफळ व पत्ता भरा आणि सॅटेलाइट नकाशावर किमान 3 कोपरे मार्क करा.',
@@ -296,8 +335,53 @@ function getFallbackReply(
   }
 
   if (looksHindi) {
-    const lines = ['**GeoTrust सहायक**', ''];
-    if (snapshot && asksAboutPersonalRecords) {
+    if (asksAboutRedBoundary) {
+      return [
+        '**सीमा लाल (Crimson Red) क्यों होती है?**',
+        '- यदि आपका कोई कोना या सीमा पहले से पंजीकृत ज़मीन के अंदर या **1 मीटर** के भीतर आती है, तो वह लाल हो जाती है और डुप्लीकेट पंजीकरण रोक दिया जाता है।',
+        '- लाल हैंडल को खाली क्षेत्र में ड्रैग करके इसे ठीक करें।',
+      ].join('\n');
+    }
+
+    if (asksAboutBoundaryMarking) {
+      return [
+        '**सैटेलाइट मैप पर प्लॉट सीमा कैसे मार्क करें (Satellite Boundary Marking Guide)**',
+        '- **चरण 1:** *+ Add Property* खोलें और Survey No., क्षेत्रफल और पता भरें।',
+        '- **चरण 2:** मैप के **Quick Jump** या सर्च बार से अपने शहर/गांव पर ज़ूम करें और **Satellite / Street** लेयर चुनें।',
+        '- **चरण 3:** प्लॉट के कम से कम **3 कोनों** पर क्लिक करें — आप कोने ड्रैग कर सकते हैं, **Undo Last Point** से पिछला बिंदु हटा सकते हैं, या **Fullscreen** मोड का उपयोग कर सकते हैं।',
+        '- **चरण 4:** सिस्टम **WGS84** से सटीक क्षेत्रफल निकालता है और ओवरलैप जांच करता है।',
+      ].join('\n');
+    }
+
+    if (asksAboutAcquisition) {
+      return [
+        '**सरकारी भूमि अधिग्रहण (RFCTLARR 2013) एवं टाइटल फ्रीज़**',
+        '- **कॉरिडोर व पूर्ण-प्लॉट मैपिंग:** Admin सड़क/कॉरिडोर या **100% Full Plot** अधिग्रहण क्षेत्र चिह्नित करते हैं (`PROPOSED`), अधिकारी सत्यापन करते हैं (`OFFICER_VERIFIED`), और अंतिम अवॉर्ड (`AWARD_PUBLISHED`) जारी होता है।',
+        '- **स्वचालित टाइटल फ्रीज़ लॉक:** प्रभावित भूखंडों पर स्वतः `GOVT_ACQUISITION_FREEZE` लॉक लग जाता है ताकि निर्माण अनुमति या गलत हस्तांतरण रोका जा सके।',
+        '- **RFCTLARR 2013 मुआवजा:** `प्रभावित वर्ग मी. × दर (₹/वर्ग मी.) × गुणक + 100% सांत्वना राशि (Solatium)`।',
+      ].join('\n');
+    }
+
+    if (asksAboutBandhkam) {
+      return [
+        '**भवन निर्माण अनुमति (UDCPR Bandhkam Parwanagi)**',
+        '- **पात्रता:** सत्यापित भूखंड, **CLEAR** भार स्थिति (कोई बैंक मॉर्टगेज या कोर्ट स्टे नहीं) और NA भूमि उपयोग आवश्यक है।',
+        '- **FSI और सेटबैक प्री-चेक:** सड़क की चौड़ाई और प्लॉट क्षेत्र के आधार पर अनुमेय FSI की जांच करके आवेदन जमा करें।',
+        '- **चरण:** *SUBMITTED* -> *OFFICER_RECOMMENDED* -> *Commencement Certificate (CC)* -> *Plinth Check* -> *QR Occupancy Certificate (OC)*।',
+      ].join('\n');
+    }
+
+    if (asksAboutConversion) {
+      return [
+        '**भूमि क्षेत्रफल रूपांतरण (WGS84)**',
+        '- **1 एकड़** = **40 गुंठा** = **4,046.86 वर्ग मीटर**',
+        '- **1 गुंठा** = **1,011.71 वर्ग मीटर** = **1,089 वर्ग फुट**',
+        '- **1 हेक्टेयर** = **10,000 वर्ग मीटर** ≈ **2.471 एकड़**',
+      ].join('\n');
+    }
+
+    if (snapshot && asksAboutAccountSummary) {
+      const lines = ['**GeoTrust सहायक**', ''];
       lines.push(
         `नमस्ते **${snapshot.fullName}** (${snapshot.role}) — DigiLocker KYC: **${
           snapshot.isKycVerified ? 'सत्यापित ✓' : 'लंबित'
@@ -328,23 +412,6 @@ function getFallbackReply(
       return lines.join('\n');
     }
 
-    if (asksAboutBandhkam) {
-      return [
-        '**भवन निर्माण अनुमति (UDCPR Bandhkam Parwanagi)**',
-        '- **पात्रता:** सत्यापित भूखंड, **CLEAR** भार स्थिति (कोई बैंक मॉर्टगेज या कोर्ट स्टे नहीं) और NA भूमि उपयोग आवश्यक है।',
-        '- **FSI और सेटबैक प्री-चेक:** सड़क की चौड़ाई और प्लॉट क्षेत्र के आधार पर अनुमेय FSI की जांच करके आवेदन जमा करें।',
-        '- **चरण:** *SUBMITTED* -> *OFFICER_RECOMMENDED* -> *Commencement Certificate (CC)* -> *Plinth Check* -> *QR Occupancy Certificate (OC)*।',
-      ].join('\n');
-    }
-
-    if (asksAboutRedBoundary) {
-      return [
-        '**सीमा लाल (Crimson Red) क्यों होती है?**',
-        '- यदि आपका कोई कोना या सीमा पहले से पंजीकृत ज़मीन के अंदर या **1 मीटर** के भीतर आती है, तो वह लाल हो जाती है और डुप्लीकेट पंजीकरण रोक दिया जाता है।',
-        '- लाल हैंडल को खाली क्षेत्र में ड्रैग करके इसे ठीक करें।',
-      ].join('\n');
-    }
-
     return [
       '**GeoTrust सहायक — त्वरित मार्गदर्शन**',
       '- **नया प्लॉट पंजीकरण:** *Add Property* पर Survey No., क्षेत्रफल और पता भरें तथा सैटेलाइट मैप पर कम से कम 3 कोने चुनें।',
@@ -354,7 +421,53 @@ function getFallbackReply(
     ].join('\n');
   }
 
-  if (snapshot && asksAboutPersonalRecords) {
+  if (asksAboutRedBoundary) {
+    return [
+      '**Why Boundaries Turn Crimson Red**',
+      '- GeoTrust validates placed or dragged polygon corners server-side and client-side with Turf.js spatial checks (point-in-polygon, 1m proximity, and polygon overlap).',
+      '- If your corner lands inside or within **1 meter** of an existing claim, your polygon highlights in **crimson red** and submission is blocked until you adjust the handles clear of the overlap.',
+    ].join('\n');
+  }
+
+  if (asksAboutBoundaryMarking) {
+    return [
+      '**Satellite Boundary Marking Guide**',
+      '- **Step 1:** Open *+ Add Property* and enter your Survey Number, Property Type, Area, and Village/District.',
+      '- **Step 2:** Use the map search bar or **Quick Jump** city buttons to zoom to your parcel, and toggle between **Satellite** (Esri high-res imagery) and **Street** views.',
+      '- **Step 3:** Click at least **3 corners** around your plot boundary. Drag any corner marker to refine alignment with fences/bunds, use **Undo Last Point** or **Clear Points** if needed, or click **Fullscreen** for precision.',
+      '- **Step 4:** GeoTrust computes exact **WGS84** Sq.m, Guntha, and Acre area automatically and checks for overlaps against neighboring plots before submission.',
+    ].join('\n');
+  }
+
+  if (asksAboutAcquisition) {
+    return [
+      '**Government Land Acquisition & RFCTLARR 2013 Workflow**',
+      '- **Corridor & Full-Plot Mapping:** Admins define linear project corridors/polygons or select a **100% Full Plot** acquisition zone (`PROPOSED`). Verification Officers audit boundaries (`OFFICER_VERIFIED`), and Admins publish final awards (`AWARD_PUBLISHED`).',
+      '- **Automatic Title Freeze Locks:** Intersecting parcels automatically receive a `GOVT_ACQUISITION_FREEZE` encumbrance lock, blocking conflicting Bandhkam building permits until resolved.',
+      '- **RFCTLARR 2013 Compensation:** `Affected sq.m × Rate/sq.m × Rural/Urban Multiplier + 100% Statutory Solatium`. Affected owners can file payout KYC details or measurement objections under *Govt Acquisitions*.',
+    ].join('\n');
+  }
+
+  if (asksAboutBandhkam) {
+    return [
+      '**UDCPR Bandhkam Parwanagi (Building Permission) Guide**',
+      '- **Pre-requisites:** Parcel must have an **APPROVED** verification status, **CLEAR** encumbrance (no Bank Mortgage / Court Stay / Govt Freeze), and compliant NA land-use.',
+      '- **Automated DCR Pre-Check:** Run the instant FSI, ground coverage, setback, and development fee check on *Building Permissions* before submitting.',
+      '- **Stages:** `SUBMITTED` -> Officer Technical Scrutiny (`OFFICER_RECOMMENDED`) -> Admin issues **Commencement Certificate (CC)** -> Officer certifies **Plinth Verification** -> Final **QR Occupancy Certificate (OC)**.',
+    ].join('\n');
+  }
+
+  if (asksAboutConversion) {
+    return [
+      '**WGS84 Land Area Conversions**',
+      '- **1 Acre** = **40 Guntha** = **4,046.86 sq.m** = **43,560 sq.ft**',
+      '- **1 Guntha** = **1,011.71 sq.m** = **1,089 sq.ft**',
+      '- **1 Hectare** = **10,000 sq.m** ≈ **2.471 Acres** ≈ **98.84 Guntha**',
+      '- GeoTrust automatically computes exact geodesic polygon area as you place or drag corners on the map.',
+    ].join('\n');
+  }
+
+  if (snapshot && asksAboutAccountSummary) {
     const lines = [
       `**GeoTrust Account Summary — ${snapshot.fullName}** (${snapshot.role})`,
       `- **DigiLocker e-KYC:** ${
@@ -388,42 +501,6 @@ function getFallbackReply(
       });
     }
     return lines.join('\n');
-  }
-
-  if (asksAboutBandhkam) {
-    return [
-      '**UDCPR Bandhkam Parwanagi (Building Permission) Guide**',
-      '- **Pre-requisites:** Parcel must have an **APPROVED** verification status, **CLEAR** encumbrance (no Bank Mortgage / Court Stay / Govt Freeze), and compliant NA land-use.',
-      '- **Automated DCR Pre-Check:** Run the instant FSI, ground coverage, setback, and development fee check on *Building Permissions* before submitting.',
-      '- **Stages:** `SUBMITTED` -> Officer Technical Scrutiny (`OFFICER_RECOMMENDED`) -> Admin issues **Commencement Certificate (CC)** -> Officer certifies **Plinth Verification** -> Final **QR Occupancy Certificate (OC)**.',
-    ].join('\n');
-  }
-
-  if (asksAboutAcquisition) {
-    return [
-      '**RFCTLARR 2013 Government Land Acquisition Workflow**',
-      '- **Creation & Verification:** Admins map acquisition corridors/polygons (`PROPOSED`), Verification Officers perform field audits (`OFFICER_VERIFIED` / `DISCREPANCY_FLAGGED`), and Admins publish final awards (`AWARD_PUBLISHED`).',
-      '- **Compensation Formula:** Affected sq.m × Rate/sq.m × Rural/Urban Multiplier + **100% Statutory Solatium**.',
-      '- **Citizen View:** Citizens strictly see only their own impacted parcels and can file acceptance or dispute claims under *Govt Acquisitions*.',
-    ].join('\n');
-  }
-
-  if (asksAboutRedBoundary) {
-    return [
-      '**Why Boundaries Turn Crimson Red**',
-      '- GeoTrust validates placed or dragged polygon corners server-side and client-side with Turf.js spatial checks (point-in-polygon, 1m proximity, and polygon overlap).',
-      '- If your corner lands inside or within **1 meter** of an existing claim, your polygon highlights in **crimson red** and submission is blocked until you adjust the handles clear of the overlap.',
-    ].join('\n');
-  }
-
-  if (asksAboutConversion) {
-    return [
-      '**WGS84 Land Area Conversions**',
-      '- **1 Acre** = **40 Guntha** = **4,046.86 sq.m** = **43,560 sq.ft**',
-      '- **1 Guntha** = **1,011.71 sq.m** = **1,089 sq.ft**',
-      '- **1 Hectare** = **10,000 sq.m** ≈ **2.471 Acres** ≈ **98.84 Guntha**',
-      '- GeoTrust automatically computes exact geodesic polygon area as you place or drag corners on the map.',
-    ].join('\n');
   }
 
   return [
@@ -478,12 +555,28 @@ export const chatWithAssistant = async (req: Request, res: Response) => {
           }))
       : [];
 
+    const normalizedHistory: ChatHistoryItem[] = [];
+    for (const item of sanitizedHistory) {
+      if (normalizedHistory.length === 0 && item.role !== 'user') {
+        continue;
+      }
+      const prev = normalizedHistory[normalizedHistory.length - 1];
+      if (prev && prev.role === item.role) {
+        prev.text = `${prev.text}\n\n${item.text}`;
+      } else {
+        normalizedHistory.push({ ...item });
+      }
+    }
+    if (normalizedHistory.length > 0 && normalizedHistory[normalizedHistory.length - 1].role === 'user') {
+      normalizedHistory.pop();
+    }
+
     const systemInstruction = `${GEOTRUST_SYSTEM_INSTRUCTION}\n\n${buildLanguageDirective(
       selectedLanguage
     )}${userContext}`;
 
     const contents = [
-      ...sanitizedHistory.map((item) => ({
+      ...normalizedHistory.map((item) => ({
         role: item.role,
         parts: [{ text: item.text }],
       })),
@@ -494,16 +587,14 @@ export const chatWithAssistant = async (req: Request, res: Response) => {
     ];
 
     const ai = new GoogleGenAI({ apiKey });
-    const candidateModels = [
-      ...(process.env.GEMINI_MODEL?.trim() ? [process.env.GEMINI_MODEL.trim()] : []),
-      'gemini-2.5-flash',
-      'gemini-2.0-flash',
-    ];
+    const candidateModels = Array.from(
+      new Set([process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash', 'gemini-2.5-flash'])
+    );
 
     let replyText = '';
     let lastError: unknown = null;
 
-    for (const modelName of Array.from(new Set(candidateModels))) {
+    for (const modelName of candidateModels) {
       try {
         const response = await ai.models.generateContent({
           model: modelName,
@@ -519,9 +610,20 @@ export const chatWithAssistant = async (req: Request, res: Response) => {
         if (replyText) break;
       } catch (modelErr: any) {
         lastError = modelErr;
-        const msg = String(modelErr?.message || '').toLowerCase();
-        const status = modelErr?.status;
-        if (status === 404 || msg.includes('not found') || msg.includes('not supported')) {
+        const msg = String(modelErr?.message || modelErr || '').toLowerCase();
+        const status = Number(modelErr?.status ?? modelErr?.statusCode ?? modelErr?.code);
+        if (
+          status === 404 ||
+          msg.includes('404') ||
+          msg.includes('not_found') ||
+          msg.includes('not found') ||
+          msg.includes('not supported') ||
+          msg.includes('retired') ||
+          msg.includes('deprecated')
+        ) {
+          console.warn(
+            `Gemini model "${modelName}" returned 404/unavailable, retrying next model...`
+          );
           continue;
         }
         break;

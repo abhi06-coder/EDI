@@ -6,6 +6,7 @@ import {
   getNearbyBoundaries,
   getProperties,
   getPropertyById,
+  getPropertyRegionCounts,
   requestPropertyDeletion,
   resolvePropertyDeletion,
   updateProperty,
@@ -22,6 +23,7 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/nearby-boundaries', getNearbyBoundaries);
+router.get('/region-counts', getPropertyRegionCounts);
 router.get(
   '/deletion-requests',
   authorize('VERIFICATION_OFFICER', 'ADMIN'),

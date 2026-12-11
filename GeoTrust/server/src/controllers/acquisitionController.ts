@@ -181,10 +181,17 @@ function normalizeLatLngList(raw: unknown): GeoLatLng[] {
   return points;
 }
 
-async function fetchActiveProperties(): Promise<ActivePropertyRow[]> {
+async function fetchActiveProperties(zoneBbox?: [number, number, number, number]): Promise<ActivePropertyRow[]> {
+  const marginDeg = 0.025;
   const properties = await prisma.property.findMany({
     where: {
       deletionStatus: { not: 'APPROVED' },
+      ...(zoneBbox
+        ? {
+            latitude: { gte: zoneBbox[1] - marginDeg, lte: zoneBbox[3] + marginDeg },
+            longitude: { gte: zoneBbox[0] - marginDeg, lte: zoneBbox[2] + marginDeg },
+          }
+        : {}),
     },
     select: {
       id: true,
@@ -637,7 +644,13 @@ export const analyzeAcquisition = async (req: AuthRequest, res: Response) => {
       );
     }
 
-    const activeProperties = await fetchActiveProperties();
+    const zoneCoords = buildAcquisitionZoneGeometry(
+      selectionMode,
+      geometryInput,
+      widthMeters
+    );
+    const zoneBbox = bbox(zoneCoords.zonePoly) as [number, number, number, number];
+    const activeProperties = await fetchActiveProperties(zoneBbox);
     const analysis = analyzeAcquisitionAgainstParcels({
       selectionMode,
       geometryInput,
@@ -748,7 +761,13 @@ export const createAcquisition = async (req: AuthRequest, res: Response) => {
         ? status
         : 'PROPOSED';
 
-    const activeProperties = await fetchActiveProperties();
+    const zoneCoords = buildAcquisitionZoneGeometry(
+      selectionMode,
+      geometryInput,
+      widthMeters
+    );
+    const zoneBbox = bbox(zoneCoords.zonePoly) as [number, number, number, number];
+    const activeProperties = await fetchActiveProperties(zoneBbox);
     const analysis = analyzeAcquisitionAgainstParcels({
       selectionMode,
       geometryInput,

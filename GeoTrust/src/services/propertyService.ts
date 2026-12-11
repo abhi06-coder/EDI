@@ -4,18 +4,57 @@ import {
   BoundaryOverlapResult,
   NearbyBoundary,
   Property,
+  RegionParcelCount,
+  ViewportBoundsQuery,
 } from '../types';
 
 export const propertyService = {
-  async getProperties(page = 1, limit = 10) {
-    const res = await api.get<ApiResponse<Property[]>>(`/properties?page=${page}&limit=${limit}`);
+  async getProperties(
+    page = 1,
+    limit = 10,
+    bounds?: ViewportBoundsQuery,
+    signal?: AbortSignal
+  ) {
+    const params: Record<string, string | number> = { page, limit };
+    if (bounds) {
+      params.minLat = bounds.minLat;
+      params.maxLat = bounds.maxLat;
+      params.minLng = bounds.minLng;
+      params.maxLng = bounds.maxLng;
+      if (bounds.limit) params.limit = bounds.limit;
+    }
+    const res = await api.get<ApiResponse<Property[]>>('/properties', {
+      params,
+      signal,
+    });
     return res.data;
   },
 
-  async getNearbyBoundaries(excludeId?: string) {
-    const query = excludeId ? `?excludeId=${encodeURIComponent(excludeId)}` : '';
+  async getNearbyBoundaries(
+    excludeId?: string,
+    bounds?: ViewportBoundsQuery,
+    signal?: AbortSignal
+  ) {
+    const params: Record<string, string | number> = {};
+    if (excludeId) params.excludeId = excludeId;
+    if (bounds) {
+      params.minLat = bounds.minLat;
+      params.maxLat = bounds.maxLat;
+      params.minLng = bounds.minLng;
+      params.maxLng = bounds.maxLng;
+      if (bounds.limit) params.limit = bounds.limit;
+    }
     const res = await api.get<ApiResponse<NearbyBoundary[]>>(
-      `/properties/nearby-boundaries${query}`
+      '/properties/nearby-boundaries',
+      { params, signal }
+    );
+    return res.data;
+  },
+
+  async getRegionCounts(signal?: AbortSignal) {
+    const res = await api.get<ApiResponse<RegionParcelCount[]>>(
+      '/properties/region-counts',
+      { signal }
     );
     return res.data;
   },

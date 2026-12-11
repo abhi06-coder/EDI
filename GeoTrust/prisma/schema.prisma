@@ -133,6 +133,7 @@ model Property {
   @@index([surveyNumber])
   @@index([district])
   @@index([ulpin])
+  @@index([latitude, longitude])
   @@map("properties")
 }
 

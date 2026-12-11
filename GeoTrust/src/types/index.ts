@@ -661,12 +661,34 @@ export interface LedgerBlock {
   summary: string;
 }
 
+export type LedgerTamperType =
+  | 'DATA_HASH_MISMATCH'
+  | 'BROKEN_PREVIOUS_HASH_LINK'
+  | 'SEQUENCE_GAP';
+
+export interface TamperedBlockDetail {
+  tamperType: LedgerTamperType;
+  blockIndex: number;
+  blockId: string;
+  ulpin: string | null;
+  surveyNumber: string | null;
+  action: string;
+  eventType: string;
+  entityType: string;
+  entityId: string;
+  timestamp: string;
+  reason: string;
+  expectedHash: string;
+  storedHash: string;
+}
+
 export interface LedgerChainVerification {
   isValid: boolean;
   totalBlocks: number;
   verifiedBlocks: number;
   brokenBlockIndex: number | null;
   latestBlockHash: string | null;
+  tamperedBlocks?: TamperedBlockDetail[];
   reason: string;
 }
 
@@ -753,4 +775,19 @@ export interface PublicGovernanceStats {
   sanctionedPermits: number;
   activeAcquisitions: number;
   ledgerBlocks: number;
+}
+
+export interface ViewportBoundsQuery {
+  minLat: number;
+  maxLat: number;
+  minLng: number;
+  maxLng: number;
+  limit?: number;
+}
+
+export interface RegionParcelCount {
+  district: string;
+  count: number;
+  lat: number;
+  lng: number;
 }

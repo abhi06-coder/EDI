@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MapContainer,
-  TileLayer,
   Marker,
   Popup,
   Polygon,
@@ -31,13 +30,20 @@ import {
   detectClientBoundaryOverlaps,
 } from '../../utils/spatialOverlap';
 
-export type MapLayerMode = 'satellite' | 'street';
-
-const ESRI_SATELLITE_URL =
-  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-const ESRI_LABELS_URL =
-  'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
-const OSM_STREET_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+import {
+  FullscreenToggleButton,
+  MapLayerMode,
+  MapLayerToggle,
+  MapSizeInvalidator,
+  MapTileLayers,
+} from './BaseParcelMap';
+export {
+  FullscreenToggleButton,
+  MapLayerToggle,
+  MapSizeInvalidator,
+  MapTileLayers,
+};
+export type { MapLayerMode };
 
 // Fix for default Leaflet marker icon in Vite / Webpack
 const customMarkerIcon = new L.Icon({
@@ -87,139 +93,6 @@ const INTERSECTION_SLICE_STYLE: L.PathOptions = {
   weight: 2.5,
   interactive: false,
   bubblingMouseEvents: true,
-};
-
-export const MapLayerToggle: React.FC<{
-  mode: MapLayerMode;
-  onChange: (mode: MapLayerMode) => void;
-  showLabels: boolean;
-  onToggleLabels: () => void;
-  isFullscreen?: boolean;
-}> = ({ mode, onChange, showLabels, onToggleLabels, isFullscreen = false }) => (
-  <div
-    className={`absolute top-3 right-3 ${
-      isFullscreen ? 'z-[1050]' : 'z-[400]'
-    } flex items-center gap-1.5`}
-    onClick={(e) => e.stopPropagation()}
-    onMouseDown={(e) => e.stopPropagation()}
-  >
-    {mode === 'satellite' && (
-      <button
-        type="button"
-        onClick={onToggleLabels}
-        aria-pressed={showLabels}
-        title="Toggle place & boundary labels"
-        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-label border backdrop-blur-md shadow-md transition-colors ${
-          showLabels
-            ? 'bg-forest-slate/90 text-luminous-mint border-luminous-mint/40'
-            : 'bg-light-surface-container/90 dark:bg-dark-surface-container/90 text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline dark:border-dark-outline'
-        }`}
-      >
-        <span className="material-symbols-outlined text-sm" aria-hidden="true">
-          label
-        </span>
-        <span className="hidden sm:inline">Labels</span>
-      </button>
-    )}
-
-    <div
-      role="group"
-      aria-label="Map layer switcher"
-      className="inline-flex items-center p-0.5 rounded-full bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline shadow-md"
-    >
-      <button
-        type="button"
-        onClick={() => onChange('satellite')}
-        aria-pressed={mode === 'satellite'}
-        className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-label text-xs transition-colors ${
-          mode === 'satellite'
-            ? 'bg-forest-slate dark:bg-luminous-mint text-on-forest-slate dark:text-on-luminous-mint shadow-sm'
-            : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
-        }`}
-      >
-        <span className="material-symbols-outlined text-sm" aria-hidden="true">
-          satellite_alt
-        </span>
-        <span>Satellite</span>
-      </button>
-      <button
-        type="button"
-        onClick={() => onChange('street')}
-        aria-pressed={mode === 'street'}
-        className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-label text-xs transition-colors ${
-          mode === 'street'
-            ? 'bg-forest-slate dark:bg-luminous-mint text-on-forest-slate dark:text-on-luminous-mint shadow-sm'
-            : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
-        }`}
-      >
-        <span className="material-symbols-outlined text-sm" aria-hidden="true">
-          map
-        </span>
-        <span>Street</span>
-      </button>
-    </div>
-  </div>
-);
-
-export const FullscreenToggleButton: React.FC<{
-  isFullscreen: boolean;
-  onToggle: () => void;
-}> = ({ isFullscreen, onToggle }) => (
-  <button
-    type="button"
-    onClick={(e) => {
-      e.stopPropagation();
-      onToggle();
-    }}
-    onMouseDown={(e) => e.stopPropagation()}
-    aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-    className={`absolute bottom-6 right-3 ${
-      isFullscreen ? 'z-[1050]' : 'z-[400]'
-    } inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface font-label text-xs shadow-md hover:border-mint-emerald dark:hover:border-luminous-mint transition`}
-  >
-    <span
-      className="material-symbols-outlined text-sm text-mint-emerald dark:text-luminous-mint"
-      aria-hidden="true"
-    >
-      {isFullscreen ? 'close_fullscreen' : 'open_in_full'}
-    </span>
-    <span>{isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
-  </button>
-);
-
-export const MapTileLayers: React.FC<{ mode: MapLayerMode; showLabels: boolean }> = ({
-  mode,
-  showLabels,
-}) => {
-  if (mode === 'satellite') {
-    return (
-      <>
-        <TileLayer
-          key="esri-satellite"
-          attribution="Tiles &copy; Esri"
-          url={ESRI_SATELLITE_URL}
-          maxZoom={19}
-        />
-        {showLabels && (
-          <TileLayer
-            key="esri-labels"
-            attribution="Esri"
-            url={ESRI_LABELS_URL}
-            maxZoom={19}
-          />
-        )}
-      </>
-    );
-  }
-
-  return (
-    <TileLayer
-      key="osm-street"
-      attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-      url={OSM_STREET_URL}
-      maxZoom={19}
-    />
-  );
 };
 
 interface PropertyMapProps {
@@ -329,20 +202,6 @@ const UniversalViewportController: React.FC<{
   return null;
 };
 
-export const MapSizeInvalidator: React.FC<{ isFullscreen: boolean }> = ({ isFullscreen }) => {
-  const map = useMap();
-
-  useEffect(() => {
-    map.invalidateSize();
-    const timer = window.setTimeout(() => {
-      map.invalidateSize();
-    }, 60);
-    return () => window.clearTimeout(timer);
-  }, [isFullscreen, map]);
-
-  return null;
-};
-
 const PropertyMapZoomTracker: React.FC<{
   onZoomChange: (zoom: number) => void;
 }> = ({ onZoomChange }) => {
@@ -375,6 +234,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
   const [flyTarget, setFlyTarget] = useState<FlyTarget | null>(null);
+  const canvasRenderer = useMemo(() => L.canvas({ padding: 0.5 }), []);
 
   useEffect(() => {
     if (!isFullscreen) return undefined;
@@ -496,6 +356,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
         center={defaultCenter}
         zoom={zoom}
         preferCanvas={true}
+        renderer={canvasRenderer}
         scrollWheelZoom={true}
         style={{ height: '100%', width: '100%' }}
       >
@@ -569,7 +430,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
                   )}
                   <Polygon
                     positions={boundaryPts}
-                    pathOptions={polygonStyle}
+                    pathOptions={{ ...polygonStyle, renderer: canvasRenderer }}
                     eventHandlers={{
                       click: handleSelectParcel,
                     }}
@@ -592,6 +453,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = React.memo(({
                           fillColor: '#FFFFFF',
                           fillOpacity: 1,
                           weight: 2,
+                          renderer: canvasRenderer,
                         }}
                       />
                     ))}
@@ -959,6 +821,7 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [flyTarget, setFlyTarget] = useState<FlyTarget | null>(null);
   const [pickerZoom, setPickerZoom] = useState(17);
+  const canvasRenderer = useMemo(() => L.canvas({ padding: 0.5 }), []);
 
   const isDraggingMarkerRef = useRef(false);
   const hasDraggedRef = useRef(false);
@@ -1129,6 +992,7 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
         center={initialCenter}
         zoom={17}
         preferCanvas={true}
+        renderer={canvasRenderer}
         scrollWheelZoom={true}
         style={{ height: '100%', width: '100%' }}
       >
@@ -1149,40 +1013,31 @@ export const BoundaryPickerMap: React.FC<BoundaryPickerMapProps> = React.memo(({
           lastDragEndAtRef={lastDragEndAtRef}
         />
 
-        {/* Existing registered parcels displayed as amber/gold boundaries (permanent labels only when zoomed in >= 14) */}
-        {nearbyParcels.map((parcel) =>
-          parcel.boundary.length >= 3 ? (
-            <Polygon
-              key={`nearby-${parcel.id}`}
-              positions={parcel.boundary}
-              bubblingMouseEvents={true}
-              pathOptions={{
-                color: '#F59E0B',
-                fillColor: 'rgba(245, 158, 11, 0.16)',
-                fillOpacity: 0.16,
-                weight: 2,
-                dashArray: '6, 5',
-              }}
-            >
-              {pickerZoom >= 14 ? (
-                <Tooltip
-                  key="perm"
-                  permanent
-                  direction="center"
-                  className="geotrust-parcel-label"
-                >
-                  <span>Survey {parcel.surveyNumber}</span>
-                </Tooltip>
-              ) : (
-                <Tooltip key="hover" sticky direction="top" opacity={0.9}>
+        {/* Existing registered parcels rendered on HTML5 Canvas with hover-only tooltips */}
+        {pickerZoom >= 13 &&
+          nearbyParcels.map((parcel) =>
+            parcel.boundary.length >= 3 ? (
+              <Polygon
+                key={`nearby-${parcel.id}`}
+                positions={parcel.boundary}
+                bubblingMouseEvents={true}
+                pathOptions={{
+                  color: '#F59E0B',
+                  fillColor: 'rgba(245, 158, 11, 0.16)',
+                  fillOpacity: 0.16,
+                  weight: 2,
+                  dashArray: '6, 5',
+                  renderer: canvasRenderer,
+                }}
+              >
+                <Tooltip sticky direction="top" opacity={0.9}>
                   <span className="font-mono text-[11px] font-semibold">
                     Survey {parcel.surveyNumber}
                   </span>
                 </Tooltip>
-              )}
-            </Polygon>
-          ) : null
-        )}
+              </Polygon>
+            ) : null
+          )}
 
         <BoundaryLayers
           points={points}

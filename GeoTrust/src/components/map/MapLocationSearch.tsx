@@ -10,11 +10,11 @@ export interface SearchLocationResult {
 }
 
 const MAHARASHTRA_FALLBACKS: SearchLocationResult[] = [
-  { id: 'fb-pune', label: 'Pune, Maharashtra', lat: 18.5204, lng: 73.8567, zoom: 14 },
+  { id: 'fb-pune', label: 'Pune, Maharashtra', lat: 18.5108, lng: 73.6818, zoom: 15 },
   { id: 'fb-pirangut', label: 'Pirangut, Mulshi, Pune', lat: 18.5108, lng: 73.6818, zoom: 16 },
-  { id: 'fb-kondhwa', label: 'Kondhwa, Pune, Maharashtra', lat: 18.4694, lng: 73.8891, zoom: 15 },
-  { id: 'fb-hinjewadi', label: 'Hinjewadi, Pune, Maharashtra', lat: 18.5913, lng: 73.7389, zoom: 15 },
-  { id: 'fb-nashik', label: 'Nashik, Maharashtra', lat: 19.9975, lng: 73.7898, zoom: 14 },
+  { id: 'fb-kondhwa', label: 'Kondhwa, Pune, Maharashtra', lat: 18.4581, lng: 73.8902, zoom: 15 },
+  { id: 'fb-hinjewadi', label: 'Hinjewadi, Pune, Maharashtra', lat: 18.5945, lng: 73.719, zoom: 15 },
+  { id: 'fb-nashik', label: 'Nashik, Maharashtra', lat: 20.0155, lng: 73.7745, zoom: 15 },
   { id: 'fb-mumbai', label: 'Mumbai, Maharashtra', lat: 19.076, lng: 72.8777, zoom: 14 },
   { id: 'fb-thane', label: 'Thane, Maharashtra', lat: 19.2183, lng: 72.9781, zoom: 14 },
   { id: 'fb-nagpur', label: 'Nagpur, Maharashtra', lat: 21.1458, lng: 79.0882, zoom: 14 },

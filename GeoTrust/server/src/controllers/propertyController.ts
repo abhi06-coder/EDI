@@ -11,21 +11,63 @@ import {
 import { mintUlpinFromCentroid } from '../utils/ulpin';
 import { appendLedgerBlock } from '../services/blockchainService';
 
+interface BoundingBoxQuery {
+  minLat: number;
+  maxLat: number;
+  minLng: number;
+  maxLng: number;
+  limit: number;
+}
+
+function parseBoundingBoxQuery(
+  query: Record<string, unknown>
+): BoundingBoxQuery | null {
+  const minLat = Number(query.minLat);
+  const maxLat = Number(query.maxLat);
+  const minLng = Number(query.minLng);
+  const maxLng = Number(query.maxLng);
+  if (
+    !Number.isFinite(minLat) ||
+    !Number.isFinite(maxLat) ||
+    !Number.isFinite(minLng) ||
+    !Number.isFinite(maxLng) ||
+    minLat > maxLat ||
+    minLng > maxLng
+  ) {
+    return null;
+  }
+  const rawLimit = parseInt(String(query.limit ?? '250'), 10);
+  const limit = Number.isFinite(rawLimit)
+    ? Math.min(500, Math.max(1, rawLimit))
+    : 250;
+  return { minLat, maxLat, minLng, maxLng, limit };
+}
+
 async function loadActiveParcelBoundaries(
   excludePropertyId?: string,
-  ownerIdOnly?: string
-): Promise<(ExistingParcelBoundary & { status: string })[]> {
+  ownerIdOnly?: string,
+  bbox?: BoundingBoxQuery | null
+): Promise<(ExistingParcelBoundary & { status: string; latitude?: number | null; longitude?: number | null })[]> {
   const properties = await prisma.property.findMany({
     where: {
       deletionStatus: { not: 'APPROVED' },
       ...(excludePropertyId ? { id: { not: excludePropertyId } } : {}),
       ...(ownerIdOnly ? { ownerId: ownerIdOnly } : {}),
+      ...(bbox
+        ? {
+            latitude: { gte: bbox.minLat, lte: bbox.maxLat },
+            longitude: { gte: bbox.minLng, lte: bbox.maxLng },
+          }
+        : {}),
     },
+    ...(bbox ? { take: bbox.limit } : {}),
     select: {
       id: true,
       surveyNumber: true,
       village: true,
       district: true,
+      latitude: true,
+      longitude: true,
       boundary: true,
       applications: {
         select: { status: true },
@@ -34,7 +76,11 @@ async function loadActiveParcelBoundaries(
     },
   });
 
-  const active: (ExistingParcelBoundary & { status: string })[] = [];
+  const active: (ExistingParcelBoundary & {
+    status: string;
+    latitude?: number | null;
+    longitude?: number | null;
+  })[] = [];
 
   for (const prop of properties) {
     // Skip parcels whose only/all verification applications were rejected
@@ -53,6 +99,8 @@ async function loadActiveParcelBoundaries(
       surveyNumber: prop.surveyNumber,
       village: prop.village,
       district: prop.district,
+      latitude: prop.latitude != null ? Number(prop.latitude) : null,
+      longitude: prop.longitude != null ? Number(prop.longitude) : null,
       status: prop.applications[0]?.status || 'REGISTERED',
       boundary: validPts,
     });
@@ -65,11 +113,62 @@ export const getNearbyBoundaries = async (req: AuthRequest, res: Response) => {
   try {
     const excludeId =
       typeof req.query.excludeId === 'string' ? req.query.excludeId : undefined;
+    const bbox = parseBoundingBoxQuery(req.query as Record<string, unknown>);
     // Strict Citizen plot isolation: Citizens only receive boundaries of parcels they own;
     // spatial encroachment checks still run server-side via POST /check-overlap across all plots.
     const ownerScope = req.user!.role === 'USER' ? req.user!.id : undefined;
-    const parcels = await loadActiveParcelBoundaries(excludeId, ownerScope);
+    const parcels = await loadActiveParcelBoundaries(excludeId, ownerScope, bbox);
     return sendSuccess(res, 'Nearby parcel boundaries retrieved', parcels);
+  } catch {
+    return sendError(res, 'Internal server error', 500);
+  }
+};
+
+const FALLBACK_DISTRICT_COORDS: Record<string, [number, number]> = {
+  pune: [18.5204, 73.8567],
+  nashik: [20.011, 73.775],
+  mumbai: [19.076, 72.8777],
+  nagpur: [21.1458, 79.0882],
+  thane: [19.2183, 72.9781],
+  kolhapur: [16.705, 74.2433],
+};
+
+export const getPropertyRegionCounts = async (req: AuthRequest, res: Response) => {
+  try {
+    const ownerScope =
+      req.user!.role === 'USER' ? { ownerId: req.user!.id } : {};
+    const grouped = await prisma.property.groupBy({
+      by: ['district'],
+      where: {
+        deletionStatus: { not: 'APPROVED' },
+        ...ownerScope,
+      },
+      _count: { _all: true },
+      _avg: { latitude: true, longitude: true },
+    });
+
+    const regions = grouped
+      .map((row) => {
+        const key = (row.district || '').trim().toLowerCase();
+        const fallback = FALLBACK_DISTRICT_COORDS[key] || [19.076, 73.8];
+        const lat =
+          row._avg.latitude !== null
+            ? Number(row._avg.latitude)
+            : fallback[0];
+        const lng =
+          row._avg.longitude !== null
+            ? Number(row._avg.longitude)
+            : fallback[1];
+        return {
+          district: row.district,
+          count: row._count._all,
+          lat: Number(lat.toFixed(6)),
+          lng: Number(lng.toFixed(6)),
+        };
+      })
+      .filter((r) => r.count > 0);
+
+    return sendSuccess(res, 'Region parcel counts retrieved', regions);
   } catch {
     return sendError(res, 'Internal server error', 500);
   }
@@ -279,12 +378,24 @@ export const addProperty = async (req: AuthRequest, res: Response) => {
 
 export const getProperties = async (req: AuthRequest, res: Response) => {
   const page = parseInt(req.query.page as string) || 1;
-  const limit = parseInt(req.query.limit as string) || 10;
-  const skip = (page - 1) * limit;
+  const bbox = parseBoundingBoxQuery(req.query as Record<string, unknown>);
+  const limit = bbox
+    ? bbox.limit
+    : Math.min(500, Math.max(1, parseInt(req.query.limit as string) || 10));
+  const skip = bbox ? 0 : (page - 1) * limit;
 
   try {
     // ADMIN sees all; USER only sees own properties
-    const where = req.user!.role === 'ADMIN' ? {} : { ownerId: req.user!.id };
+    const where = {
+      ...(req.user!.role === 'ADMIN' ? {} : { ownerId: req.user!.id }),
+      ...(bbox
+        ? {
+            deletionStatus: { not: 'APPROVED' },
+            latitude: { gte: bbox.minLat, lte: bbox.maxLat },
+            longitude: { gte: bbox.minLng, lte: bbox.maxLng },
+          }
+        : {}),
+    };
 
     const [properties, total] = await Promise.all([
       prisma.property.findMany({
@@ -335,7 +446,22 @@ export const getProperties = async (req: AuthRequest, res: Response) => {
       prisma.property.count({ where }),
     ]);
 
-    return sendSuccess(res, 'Properties retrieved successfully', properties);
+    const normalizedProperties = properties.map((prop) =>
+      prop.ulpin
+        ? prop
+        : {
+            ...prop,
+            ulpin:
+              mintUlpinFromCentroid(
+                prop.latitude != null ? Number(prop.latitude) : null,
+                prop.longitude != null ? Number(prop.longitude) : null,
+                prop.state,
+                prop.id
+              ) || prop.id,
+          }
+    );
+
+    return sendSuccess(res, 'Properties retrieved successfully', normalizedProperties);
   } catch {
     return sendError(res, 'Internal server error', 500);
   }
@@ -369,7 +495,20 @@ export const getPropertyById = async (req: AuthRequest, res: Response) => {
       return sendError(res, 'Access denied', 403);
     }
 
-    return sendSuccess(res, 'Property details retrieved', property);
+    const normalizedProperty = property.ulpin
+      ? property
+      : {
+          ...property,
+          ulpin:
+            mintUlpinFromCentroid(
+              property.latitude != null ? Number(property.latitude) : null,
+              property.longitude != null ? Number(property.longitude) : null,
+              property.state,
+              property.id
+            ) || property.id,
+        };
+
+    return sendSuccess(res, 'Property details retrieved', normalizedProperty);
   } catch {
     return sendError(res, 'Internal server error', 500);
   }

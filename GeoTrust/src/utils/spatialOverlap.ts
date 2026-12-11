@@ -126,17 +126,46 @@ function extractOverlapRings(
   return { primary: [], rings: [] };
 }
 
+function computeSimpleBbox(points: [number, number][]): [number, number, number, number] {
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  for (const [lat, lng] of points) {
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+  }
+  return [minLat, minLng, maxLat, maxLng];
+}
+
 export function detectClientBoundaryOverlaps(
   incomingBoundary: [number, number][],
   nearbyParcels: NearbyBoundary[]
 ): BoundaryOverlapConflict[] {
   if (incomingBoundary.length === 0 || nearbyParcels.length === 0) return [];
 
+  const [inMinLat, inMinLng, inMaxLat, inMaxLng] = computeSimpleBbox(incomingBoundary);
+  // 0.0001 deg ~ 11 meters safety margin for 1m edge-proximity checks
+  const bboxPad = 0.0001;
+
   const incomingPoly =
     incomingBoundary.length >= 3 ? toClosedGeoJsonPolygon(incomingBoundary) : null;
   const conflicts: BoundaryOverlapConflict[] = [];
 
   for (const parcel of nearbyParcels) {
+    if (parcel.boundary.length < 3) continue;
+    const [exMinLat, exMinLng, exMaxLat, exMaxLng] = computeSimpleBbox(parcel.boundary);
+    if (
+      inMaxLat + bboxPad < exMinLat ||
+      inMinLat - bboxPad > exMaxLat ||
+      inMaxLng + bboxPad < exMinLng ||
+      inMinLng - bboxPad > exMaxLng
+    ) {
+      continue;
+    }
+
     const existingPoly = toClosedGeoJsonPolygon(parcel.boundary);
     if (!existingPoly) continue;
 

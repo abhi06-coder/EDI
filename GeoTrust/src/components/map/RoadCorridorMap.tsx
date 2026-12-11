@@ -190,6 +190,7 @@ export const RoadCorridorMap: React.FC<RoadCorridorMapProps> = ({
   const [showLabels, setShowLabels] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [flyTarget, setFlyTarget] = useState<FlyTarget | null>(null);
+  const canvasRenderer = useMemo(() => L.canvas({ padding: 0.5 }), []);
 
   const isDraggingRef = useRef(false);
   const lastDragEndAtRef = useRef(0);
@@ -350,6 +351,8 @@ export const RoadCorridorMap: React.FC<RoadCorridorMapProps> = ({
       <MapContainer
         center={initialCenter}
         zoom={16}
+        preferCanvas={true}
+        renderer={canvasRenderer}
         scrollWheelZoom={true}
         style={{ height: '100%', width: '100%' }}
       >
@@ -378,31 +381,31 @@ export const RoadCorridorMap: React.FC<RoadCorridorMapProps> = ({
             <Polygon
               key={`parcel-${parcel.id}`}
               positions={parcel.boundary}
-              pathOptions={
-                isAffected
-                  ? {
-                      color: '#F59E0B',
-                      fillColor: 'rgba(245, 158, 11, 0.14)',
-                      fillOpacity: 0.14,
-                      weight: 2,
-                      dashArray: '5, 5',
-                    }
-                  : {
-                      color: '#10B981',
-                      fillColor: 'rgba(16, 185, 129, 0.16)',
-                      fillOpacity: 0.16,
-                      weight: 2,
-                    }
-              }
-            >
-              <Tooltip
-                permanent
-                direction="center"
-                className="geotrust-parcel-label"
+                pathOptions={
+                  isAffected
+                    ? {
+                        color: '#F59E0B',
+                        fillColor: 'rgba(245, 158, 11, 0.14)',
+                        fillOpacity: 0.14,
+                        weight: 2,
+                        dashArray: '5, 5',
+                        renderer: canvasRenderer,
+                      }
+                    : {
+                        color: '#10B981',
+                        fillColor: 'rgba(16, 185, 129, 0.16)',
+                        fillOpacity: 0.16,
+                        weight: 2,
+                        renderer: canvasRenderer,
+                      }
+                }
               >
-                <span>Survey {parcel.surveyNumber}</span>
-              </Tooltip>
-            </Polygon>
+                <Tooltip sticky direction="top" opacity={0.9}>
+                  <span className="font-mono text-[11px] font-semibold">
+                    Survey {parcel.surveyNumber}
+                  </span>
+                </Tooltip>
+              </Polygon>
           );
         })}
 
